@@ -1,5 +1,3 @@
-import { generateNarrativeReason } from './narrativeGenerator.js';
-
 function toNum(value) {
   if (value == null || value === '') return null;
   const n = Number(value);
@@ -42,7 +40,28 @@ function selectStructuralChain(chain, spotPrice) {
   });
 
   // Fall back to the original chain if the filtered universe is too small.
-  return nearSpot.length >= 12 ? nearSpot : list;
+  const base = nearSpot.length >= 12 ? nearSpot : list;
+  return focusFrontLiquidExpiry(base);
+}
+
+// Max pain and OI walls are defined per expiration. Mixing 10 expiries (7-90 DTE)
+// blends unrelated pinning forces, so anchor on the first expiry with real open interest.
+function focusFrontLiquidExpiry(chain) {
+  const byExp = new Map();
+  for (const c of chain) {
+    const exp = c?.expiration || c?.expirationDate;
+    if (!exp) continue;
+    const oi = Math.max(0, toNum(c.openInterest) || 0);
+    byExp.set(exp, (byExp.get(exp) || 0) + oi);
+  }
+  if (byExp.size <= 1) return chain;
+  const exps = Array.from(byExp.keys()).sort();
+  const maxOI = Math.max(...byExp.values());
+  const threshold = Math.max(500, maxOI * 0.15);
+  const front = exps.find((e) => byExp.get(e) >= threshold);
+  if (!front) return chain;
+  const subset = chain.filter((c) => (c?.expiration || c?.expirationDate) === front);
+  return subset.length >= 12 ? subset : chain;
 }
 
 function calculateMaxPain(chain) {
@@ -100,50 +119,67 @@ function findWalls(chain, spotPrice) {
   };
 }
 
+function bsGamma(spot, strike, iv, years) {
+  if (!(spot > 0) || !(strike > 0) || !(iv > 0) || !(years > 0)) return 0;
+  const sd = iv * Math.sqrt(years);
+  const d1 = (Math.log(spot / strike) + 0.5 * iv * iv * years) / sd;
+  const pdf = Math.exp(-0.5 * d1 * d1) / Math.sqrt(2 * Math.PI);
+  return pdf / (spot * sd);
+}
+
+// Zero-gamma level: the underlying price at which aggregate dealer gamma exposure
+// (calls +, puts -, standard dealer-long-calls / short-puts convention) changes sign.
+// Gamma is Black-Scholes per contract (per-contract IV and time to expiry), re-evaluated
+// on a grid of hypothetical spot prices, so it is a genuine gamma crossing rather than
+// an OI x IV proxy.
 function estimateGammaFlip(chain, spotPrice) {
   const spot = toNum(spotPrice);
+  const usable = (Array.isArray(chain) ? chain : [])
+    .map((c) => {
+      const strike = toNum(c.strike);
+      const oi = Math.max(0, toNum(c.openInterest) || 0);
+      if (!Number.isFinite(strike) || strike <= 0 || oi <= 0) return null;
+      const rawIv = toNum(c.impliedVolatility);
+      const iv = Number.isFinite(rawIv) && rawIv >= 0.05 && rawIv <= 3 ? rawIv : 0.3;
+      const dte = daysToExpiration(c.expiration || c.expirationDate);
+      const years = Math.max(Number.isFinite(dte) ? dte : 30, 0.5) / 365;
+      return { strike, oi, iv, years, sign: String(c.type).toLowerCase() === 'call' ? 1 : -1 };
+    })
+    .filter(Boolean);
 
-  // Filter to ±25% of spot to eliminate deep OTM noise that distorts the zero-gamma crossing.
-  const filtered = Number.isFinite(spot) && spot > 0
-    ? chain.filter((c) => {
-        const strike = toNum(c.strike);
-        return Number.isFinite(strike) && strike >= spot * 0.75 && strike <= spot * 1.25;
-      })
-    : chain;
-
-  const strikes = Array.from(new Set(filtered.map((c) => toNum(c.strike)).filter((v) => Number.isFinite(v)))).sort((a, b) => a - b);
-  if (strikes.length === 0) return spot;
-
-  const strikeNetMap = new Map();
-  for (const c of filtered) {
-    const strike = toNum(c.strike);
-    if (!Number.isFinite(strike)) continue;
-    const iv = Math.max(0.01, toNum(c.impliedVolatility) || 0.25);
-    const oi = Math.max(0, toNum(c.openInterest) || 0);
-    const perContractWeight = oi * iv;
-    const type = String(c.type).toLowerCase();
-    const signed = type === 'call' ? perContractWeight : -perContractWeight;
-    strikeNetMap.set(strike, (strikeNetMap.get(strike) || 0) + signed);
+  if (!Number.isFinite(spot) || spot <= 0) {
+    if (!usable.length) return null;
+    const strikes = usable.map((u) => u.strike).sort((a, b) => a - b);
+    return round(strikes[Math.floor(strikes.length / 2)], 2);
   }
+  if (usable.length === 0) return round(spot, 2);
 
-  const points = strikes.map((s) => ({ strike: s, net: strikeNetMap.get(s) || 0 }));
-  let previous = points[0];
-  for (let i = 1; i < points.length; i += 1) {
-    const current = points[i];
-    if ((previous.net <= 0 && current.net >= 0) || (previous.net >= 0 && current.net <= 0)) {
-      return round((previous.strike + current.strike) / 2, 2);
+  const netGexAt = (price) => {
+    let total = 0;
+    for (const u of usable) total += u.sign * u.oi * bsGamma(price, u.strike, u.iv, u.years) * price * price;
+    return total;
+  };
+
+  const steps = 100;
+  const lo = spot * 0.75;
+  const hi = spot * 1.25;
+  let best = null; // crossing closest to spot
+  let prevP = lo;
+  let prevV = netGexAt(lo);
+  for (let i = 0; i <= steps; i += 1) {
+    const price = lo + ((hi - lo) * i) / steps;
+    const v = i === 0 ? prevV : netGexAt(price);
+    if (i > 0 && prevV !== v && ((prevV < 0 && v >= 0) || (prevV > 0 && v <= 0))) {
+      const cross = prevP + ((0 - prevV) / (v - prevV)) * (price - prevP);
+      if (!best || Math.abs(cross - spot) < Math.abs(best - spot)) best = cross;
     }
-    previous = current;
+    prevP = price;
+    prevV = v;
   }
-
-  if (Number.isFinite(spot)) {
-    const closest = points
-      .slice()
-      .sort((a, b) => Math.abs(a.strike - spot) - Math.abs(b.strike - spot))[0];
-    return round(closest.strike, 2);
-  }
-
-  return round(points[Math.floor(points.length / 2)]?.strike, 2);
+  if (best != null) return round(best, 2);
+  // No crossing inside +/-25%: aggregate gamma keeps one sign over the whole range.
+  // Positive at spot -> the flip is below the range (spot sits above it); negative -> above.
+  return round(netGexAt(spot) >= 0 ? lo : hi, 2);
 }
 
 function rollingRealizedVolatility(closes, lookback = 20) {
@@ -176,15 +212,6 @@ function percentDistance(a, b) {
   const y = toNum(b);
   if (!Number.isFinite(x) || !Number.isFinite(y) || x === 0) return null;
   return Math.abs((x - y) / x) * 100;
-}
-
-function pinningDescription(spotPrice, maxPain) {
-  const dist = percentDistance(spotPrice, maxPain);
-  const pain = toNum(maxPain);
-  if (!Number.isFinite(dist) || !Number.isFinite(pain)) return 'has no reliable max-pain anchor due to incomplete chain context';
-  if (dist <= 2.5) return `is tightly pinned near Max Pain ($${round(pain, 2)})`;
-  if (dist <= 7) return `is drifting within a normal deviation of Max Pain ($${round(pain, 2)})`;
-  return `is drastically disconnected from Max Pain ($${round(pain, 2)}) by ${round(dist, 1)}%`;
 }
 
 function structuralDislocationState({ spotPrice, maxPain, callWall, putWall }) {
@@ -284,79 +311,51 @@ function isSpotNearMaxPain(spotPrice, maxPain, cushionPercent = 5) {
   return distancePct <= cushionPercent;
 }
 
-function advancedVerdict({ spotPrice, gammaFlip, maxPain, callWall, putWall, flow, ivRank, velocityScore, regimeScore }) {
+const CREDIT_VOL_RATIO = 1.2;
+const DEBIT_VOL_RATIO = 1.05;
+
+function advancedVerdict({ spotPrice, gammaFlip, maxPain, callWall, putWall, volatilityRatio, velocityScore, regimeScore }) {
   const spot = toNum(spotPrice);
   const flip = toNum(gammaFlip);
   const pain = toNum(maxPain);
   const cWall = toNum(callWall);
   const pWall = toNum(putWall);
-  const ratio = toNum(flow?.callPutVolumeRatio);
-  const iv = toNum(ivRank);
-  const vel = toNum(velocityScore);
-  const regime = toNum(regimeScore);
-
-  let overallVerdict = 'NEUTRAL (IRON CONDORS)';
-  let verdictReason = '';
-
   const dislocation = structuralDislocationState({ spotPrice, maxPain, callWall, putWall });
-  const pinText = pinningDescription(spot, pain);
-
-  // Detect regime direction: bullish if spot above flip + strong velocity/regime
-  const isBullishRegime = Number.isFinite(spot) && Number.isFinite(flip) && spot > flip + (Math.abs(flip) * 0.05) && vel > 70 && regime > 60;
-  const isBearishRegime = Number.isFinite(spot) && Number.isFinite(flip) && spot < flip - (Math.abs(flip) * 0.05) && vel < 40 && regime < 40;
-  const isNeutral = isSpotNearMaxPain(spot, pain, 5)
-    && !dislocation.isDislocated
-    && !isBullishRegime
-    && !isBearishRegime;
-
-  // Hard guardrail: when spot is structurally disconnected from max-pain/walls,
-  // force strategy away from neutral premium collection.
-  if (dislocation.isDislocated) {
-    const tiltBullish = (Number.isFinite(spot) && Number.isFinite(flip) && spot >= flip)
-      || (Number.isFinite(ratio) && ratio >= 1);
-    if (tiltBullish) {
-      overallVerdict = iv != null && iv > 65 ? 'BULLISH (SELL PUT SPREADS)' : 'BULLISH (BUY CALLS)';
-      verdictReason = `Spot ($${round(spot, 2)}) is structurally dislocated from options gravity: ${pinText}. Neutral premium collection is disabled because distance-to-max-pain is ${round(dislocation.distanceToPainPct, 2)}% with a ${round(dislocation.spanPct, 2)}% wall span. Strategy shifted to breakout alignment toward overhead $${round(cWall, 2)} resistance.`;
-    } else {
-      overallVerdict = iv != null && iv > 65 ? 'BEARISH (SELL CALL SPREADS)' : 'BEARISH (BUY PUTS)';
-      verdictReason = `Spot ($${round(spot, 2)}) is structurally dislocated from options gravity: ${pinText}. Neutral premium collection is disabled because distance-to-max-pain is ${round(dislocation.distanceToPainPct, 2)}% with a ${round(dislocation.spanPct, 2)}% wall span. Strategy shifted to downside continuation toward $${round(pWall, 2)} support.`;
-    }
+  if (!Number.isFinite(spot) || spot <= 0) {
+    return { outlook: 'Unavailable', overallVerdict: 'NO TRADE', verdictReason: 'The underlying quote is unavailable.' };
   }
 
-  // Layer IV Rank into strategy selection
-  if (!verdictReason && isBullishRegime) {
-    if (iv != null && iv > 65) {
-      overallVerdict = 'BULLISH (SELL PUT SPREADS)';
-      verdictReason = `Spot ($${round(spot, 2)}) shows strong upward velocity (${round(vel, 0)}) above Gamma Flip ($${round(flip, 2)}). With IV Rank at ${round(iv, 0)}%, options are overpriced. Strategy: Sell Bull Put Spreads below $${round(pWall, 2)} Put Wall to capture premium decay while maintaining bullish edge.`;
-    } else {
-      overallVerdict = 'BULLISH (BUY CALLS)';
-      verdictReason = `Spot ($${round(spot, 2)}) is efficiently above Gamma Flip ($${round(flip, 2)}) with moderate IV Rank (${round(iv, 0)}%). Fresh calls toward $${round(cWall, 2)} Call Wall offer favorable risk/reward. Call volume ratio: ${round(ratio, 2)}.`;
+  const abovePivot = Number.isFinite(flip) && spot > flip;
+  const belowPivot = Number.isFinite(flip) && spot < flip;
+  const pivotGap = Number.isFinite(flip) ? Math.abs(spot - flip) / spot : 0;
+  const bullish = abovePivot && (dislocation.isDislocated || (pivotGap > 0.05 && velocityScore > 70 && regimeScore > 60));
+  const bearish = belowPivot && (dislocation.isDislocated || (pivotGap > 0.05 && velocityScore < 40 && regimeScore < 40));
+  const neutral = !bullish && !bearish && !dislocation.isDislocated
+    && Number.isFinite(pWall) && Number.isFinite(cWall) && pWall < spot && cWall > spot
+    && isSpotNearMaxPain(spot, pain, 5);
+  const outlook = bullish ? 'Bullish' : bearish ? 'Bearish' : neutral ? 'Range-bound' : 'Mixed';
+  const structure = bullish || bearish
+    ? `Spot is ${bullish ? 'above' : 'below'} the estimated gamma pivot at $${flip.toFixed(2)}.`
+    : neutral ? `Spot is near max pain at $${pain.toFixed(2)} and between the two options walls.`
+      : 'The model found no clear directional or range setup.';
+
+  let overallVerdict = 'NO TRADE';
+  let premiumReason = '';
+  if (!Number.isFinite(volatilityRatio)) {
+    premiumReason = 'There is insufficient data to compare near-the-money option IV with recent realized volatility.';
+  } else {
+    const comparison = `Near-the-money option IV is ${volatilityRatio.toFixed(2)}× recent 20-day realized volatility.`;
+    if (volatilityRatio >= CREDIT_VOL_RATIO && (bullish || bearish || neutral)) {
+      overallVerdict = bullish ? 'BULLISH (SELL PUT SPREADS)' : bearish ? 'BEARISH (SELL CALL SPREADS)' : 'NEUTRAL (IRON CONDORS)';
+    } else if (volatilityRatio <= DEBIT_VOL_RATIO && (bullish || bearish)) {
+      overallVerdict = bullish ? 'BULLISH (BUY CALLS)' : 'BEARISH (BUY PUTS)';
     }
-  } else if (!verdictReason && isBearishRegime) {
-    if (iv != null && iv > 65) {
-      overallVerdict = 'BEARISH (SELL CALL SPREADS)';
-      verdictReason = `Spot ($${round(spot, 2)}) has broken below Gamma Flip ($${round(flip, 2)}) with velocity ${round(vel, 0)}. Elevated IV Rank (${round(iv, 0)}%) suggests deploying Bear Call Spreads capped at $${round(cWall, 2)} to capture premium collapse on pullback.`;
-    } else {
-      overallVerdict = 'BEARISH (BUY PUTS)';
-      verdictReason = `Bearish momentum confirmed below Gamma Flip. Low IV Rank (${round(iv, 0)}%) favors buying puts directly toward $${round(pWall, 2)} Put Wall.`;
-    }
-  } else if (!verdictReason && isNeutral) {
-    overallVerdict = 'NEUTRAL (IRON CONDORS)';
-    verdictReason = `Spot ($${round(spot, 2)}) ${pinText}. Expect range-bound consolidation between $${round(pWall, 2)} and $${round(cWall, 2)}. Deploy Iron Condors for dual-sided premium collection.`;
+    premiumReason = overallVerdict === 'NO TRADE' && outlook !== 'Mixed'
+      ? comparison + ' The comparison does not meet the strategy threshold for this outlook.'
+      : comparison;
   }
 
-  // Fallback for mixed-signal states where no strict regime branch is triggered.
-  if (!verdictReason) {
-    const spotTxt = Number.isFinite(spot) ? `$${round(spot, 2)}` : 'N/A';
-    const flipTxt = Number.isFinite(flip) ? `$${round(flip, 2)}` : 'N/A';
-    const painTxt = Number.isFinite(pain) ? `$${round(pain, 2)}` : 'N/A';
-    const ivTxt = Number.isFinite(iv) ? `${round(iv, 0)}%` : 'N/A';
-    const velTxt = Number.isFinite(vel) ? `${round(vel, 0)}` : 'N/A';
-    const regimeTxt = Number.isFinite(regime) ? `${round(regime, 0)}` : 'N/A';
-    verdictReason = `Signals are mixed across flow, IV, and structure. Spot (${spotTxt}) vs Gamma Flip (${flipTxt}) and Max Pain (${painTxt}) does not meet a high-conviction directional threshold. IV Rank (${ivTxt}), Velocity (${velTxt}), and Regime (${regimeTxt}) support a neutral stance until clearer confirmation appears.`;
-  }
-
-  return { overallVerdict, verdictReason };
+  return { outlook, overallVerdict, verdictReason: structure + ' ' + premiumReason };
 }
 
 function buildFlowTells(chain) {
@@ -492,108 +491,6 @@ function normalCdf(x) {
   const d = 0.3989423 * Math.exp((-x * x) / 2);
   const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
   return x >= 0 ? 1 - p : p;
-}
-
-function getMonthName(dateLike) {
-  if (!dateLike) return 'Near-Term';
-  const d = new Date(dateLike);
-  if (Number.isNaN(d.getTime())) return 'Near-Term';
-  return d.toLocaleString('en-US', { month: 'long' });
-}
-
-function parseStrikePair(trade, spotPrice, callWall) {
-  const strikeText = String(trade?.strike || '');
-  const m = strikeText.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
-  if (m) {
-    return {
-      longStrike: toNum(m[1]),
-      shortStrike: toNum(m[2])
-    };
-  }
-
-  const spot = toNum(spotPrice);
-  const wall = toNum(callWall);
-  return {
-    longStrike: Number.isFinite(toNum(trade?.strike)) ? toNum(trade?.strike) : (Number.isFinite(spot) ? Math.floor(spot) : null),
-    shortStrike: Number.isFinite(wall) ? wall : (Number.isFinite(spot) ? Math.ceil(spot) : null)
-  };
-}
-
-function signedPremiumFromTrade(trade) {
-  const price = toNum(trade?.currentPrice);
-  if (!Number.isFinite(price)) return null;
-  const label = String(trade?.priceLabel || '').toLowerCase();
-  if (label.includes('debit')) return -Math.abs(price);
-  if (label.includes('credit')) return Math.abs(price);
-  return price;
-}
-
-function buildShortPutTradeCardContext({ spotPrice, low52W = null, earningsDate = null, averageInsiderPrice = null }, selectedContract) {
-  const spot = toNum(spotPrice);
-  const strike = toNum(selectedContract?.strike);
-  const premium = toNum(selectedContract?.currentPrice);
-  const expiration = selectedContract?.expiration || selectedContract?.expirationDate || null;
-  if (!Number.isFinite(spot) || !Number.isFinite(strike) || !Number.isFinite(premium)) return null;
-
-  const netCostIfAssigned = round(strike - premium, 2);
-  const netCostIfAssignedContract = Number.isFinite(netCostIfAssigned)
-    ? round(netCostIfAssigned * 100, 2)
-    : null;
-  const pctBelowSpot = Number.isFinite(netCostIfAssigned) && spot !== 0
-    ? round(((spot - netCostIfAssigned) / spot) * 100, 1)
-    : null;
-
-  const low52 = toNum(low52W);
-  const insiderAvg = toNum(averageInsiderPrice);
-  const beats52WLow = Number.isFinite(netCostIfAssigned) && Number.isFinite(low52) ? netCostIfAssigned < low52 : false;
-  const beatsInsiders = Number.isFinite(netCostIfAssigned) && Number.isFinite(insiderAvg) ? netCostIfAssigned < insiderAvg : false;
-
-  let point1Heading = 'Structural Value Anchor — margin of safety established';
-  let point1Body = `Your net cost if assigned of $${netCostIfAssigned} per share ($${netCostIfAssignedContract} per contract) sits ${pctBelowSpot}% below the current spot price. This entry establishes a defensive baseline relative to recent trading ranges.`;
-  if (beatsInsiders) {
-    point1Heading = 'Basis Advantage — entering below insider execution levels';
-    point1Body = `Average insider buy-in is near $${round(insiderAvg, 2)}. Selling this strike creates a net cost if assigned of $${netCostIfAssigned} per share ($${netCostIfAssignedContract} per contract), providing a cleaner entry than recent management execution.`;
-  } else if (beats52WLow) {
-    point1Heading = 'Historical Capitulation Floor — entry below 52-week low';
-    point1Body = `Current 52-week low is $${round(low52, 2)}. Your net cost if assigned of $${netCostIfAssigned} per share ($${netCostIfAssignedContract} per contract) allows assignment below the yearly capitulation floor, creating an enhanced structural cushion.`;
-  }
-
-  const now = Date.now();
-  const earningsTs = earningsDate ? new Date(earningsDate).getTime() : NaN;
-  const expiryTs = expiration ? new Date(expiration).getTime() : NaN;
-  const daysToEarnings = Number.isFinite(earningsTs) ? Math.round((earningsTs - now) / (1000 * 60 * 60 * 24)) : null;
-  const daysToExpiry = Number.isFinite(expiryTs) ? Math.round((expiryTs - now) / (1000 * 60 * 60 * 24)) : null;
-  const expiresPostEarnings = Number.isFinite(daysToEarnings) && Number.isFinite(daysToExpiry) && daysToExpiry > daysToEarnings;
-
-  let point4Heading = 'Earnings Timeline — volatility cushion active';
-  let point4Body = Number.isFinite(daysToExpiry)
-    ? `Option expires in ${daysToExpiry} days, allowing time decay to work while preserving a defined assignment basis.`
-    : 'Expiration timeline is unavailable, but the assignment basis remains structurally defined by strike minus premium.';
-  if (expiresPostEarnings) {
-    const daysPostPrint = daysToExpiry - daysToEarnings;
-    point4Heading = 'Earnings Event Capture — implied volatility premium expansion';
-    point4Body = `Earnings are expected in ${daysToEarnings} days, and this contract expires ${daysPostPrint} days after the print. Event premium is embedded up front, while post-print volatility compression can open early-management exit paths.`;
-  }
-
-  return {
-    netCostIfAssigned,
-    netCostIfAssignedContract,
-    beats52WLow,
-    beatsInsiders,
-    executionProfile: {
-      spotPrice: round(spot, 2),
-      strikePrice: round(strike, 2),
-      premiumCollected: round(premium, 2),
-      netCostIfAssigned,
-      netCostIfAssignedContract,
-      pctBelowSpot,
-      expiration,
-      low52W: round(low52, 2),
-      averageInsiderPrice: round(insiderAvg, 2)
-    },
-    point1: { heading: point1Heading, body: point1Body },
-    point4: { heading: point4Heading, body: point4Body }
-  };
 }
 
 function estimateChanceOfProfit(contract, spotPrice, positionIntent = 'long') {
@@ -836,17 +733,16 @@ function contractPremium(contract) {
   return null;
 }
 
-function shouldUseCallWallSpreadMode({ overallVerdict, spotPrice, callWall, ivRank }) {
+function shouldUseCallWallSpreadMode({ overallVerdict, spotPrice, callWall }) {
   if (overallVerdict !== 'BULLISH (BUY CALLS)') return false;
   const spot = toNum(spotPrice);
   const wall = toNum(callWall);
-  const iv = toNum(ivRank);
-  if (!Number.isFinite(spot) || !Number.isFinite(wall) || !(spot > 0) || !Number.isFinite(iv)) return false;
+  if (!Number.isFinite(spot) || !Number.isFinite(wall) || !(spot > 0)) return false;
   const distanceToWall = wall - spot;
-  return distanceToWall >= 0 && distanceToWall <= (spot * 0.02) && iv > 50;
+  return distanceToWall >= 0 && distanceToWall <= (spot * 0.02);
 }
 
-function generateBullCallSpreadTrades({ chain, spotPrice, callWall, ivRank = null }) {
+function generateBullCallSpreadTrades({ chain, spotPrice, callWall }) {
   const spot = toNum(spotPrice);
   const wall = toNum(callWall);
   if (!Number.isFinite(spot) || !Number.isFinite(wall)) return [];
@@ -952,8 +848,7 @@ function generateBullCallSpreadTrades({ chain, spotPrice, callWall, ivRank = nul
       if (!Number.isFinite(maxProfit) || maxProfit <= 0) continue;
 
       const shortAbsDelta = estimateAbsDelta(shortCall, spot);
-      const iv = Number.isFinite(toNum(ivRank)) ? toNum(ivRank) : 50;
-      let chanceOfProfit = 50 + Math.round((0.55 - shortAbsDelta) * 25) - Math.round(Math.max(0, iv - 50) * 0.15);
+      let chanceOfProfit = 50 + Math.round((0.55 - shortAbsDelta) * 25);
       chanceOfProfit = Math.max(18, Math.min(78, chanceOfProfit));
 
       const oi = Math.round(((toNum(longCall.openInterest) || 0) + (toNum(shortCall.openInterest) || 0)) / 2);
@@ -1001,44 +896,7 @@ function generateBullCallSpreadTrades({ chain, spotPrice, callWall, ivRank = nul
   return deduped.slice(0, 3);
 }
 
-function buildModeledBullCallSpreadFallback({ spotPrice, callWall, ivRank = null }) {
-  const spot = toNum(spotPrice);
-  const wall = toNum(callWall);
-  if (!Number.isFinite(spot) || !Number.isFinite(wall)) return null;
-
-  const longStrike = round(Math.floor(spot), 2);
-  const shortStrike = round(Math.max(wall, longStrike + 1), 2);
-  const width = Math.max(0.5, shortStrike - longStrike);
-  const iv = Number.isFinite(toNum(ivRank)) ? toNum(ivRank) : 50;
-  const distancePct = ((shortStrike - spot) / spot) * 100;
-
-  const debit = round(
-    Math.max(0.2, Math.min(width * 0.85, 0.35 + Math.max(0, iv - 50) * 0.01 + Math.max(0, distancePct) * 0.06)),
-    2
-  );
-  const chanceOfProfit = Math.max(20, Math.min(70, Math.round(56 - Math.max(0, iv - 50) * 0.35 - Math.max(0, distancePct) * 2.2)));
-  const score = clampScore(58 + (chanceOfProfit * 0.22) + (Math.min(2.5, width / Math.max(debit, 0.01)) * 4));
-
-  return {
-    type: 'bull-call-spread',
-    strategy: 'BULL CALL SPREAD (Wall Target • Modeled Fallback)',
-    strike: `${longStrike} / ${shortStrike}`,
-    expiration: null,
-    currentPrice: debit,
-    priceLabel: `-$${debit} Debit`,
-    volume: null,
-    openInterest: null,
-    chanceOfProfit,
-    score: round(score, 1),
-    modeled: true,
-    legs: {
-      longCall: { strike: longStrike, contract: null },
-      shortCall: { strike: shortStrike, contract: null }
-    }
-  };
-}
-
-function generateIronCondorTrades({ chain, spotPrice, callWall, putWall, ivRank = null, riskMode = 'balanced' }) {
+function generateIronCondorTrades({ chain, spotPrice, callWall, putWall, riskMode = 'balanced' }) {
   const spot = toNum(spotPrice);
   const cWall = toNum(callWall);
   const pWall = toNum(putWall);
@@ -1111,24 +969,11 @@ function generateIronCondorTrades({ chain, spotPrice, callWall, putWall, ivRank 
       const shortCallD = Number.isFinite(shortCallStrike) && Number.isFinite(spot) && spot > 0
         ? Math.max(0, (shortCallStrike - spot) / spot)
         : 0;
-      const totalBracketWidth = shortCallStrike - shortPutStrike;
       const dte = daysToExpiration(exp);
       const dteFactor = Number.isFinite(dte) ? Math.sqrt(Math.max(dte, 1) / 30) : 1;
-      const averageDistance = (shortPutD + shortCallD) / 2;
-
-      const ivRankNum = Number.isFinite(toNum(ivRank)) ? toNum(ivRank) : 50;
-      const ivMultiplier = 0.5 + (ivRankNum / 100);
-      const modeRiskMultiplier = cfg.label.includes('Conservative')
-        ? 0.55
-        : cfg.label.includes('Aggressive')
-          ? 1.55
-          : 1.0;
-      const distanceMultiplier = Math.max(0.55, Math.min(1.2, 1.25 - (averageDistance * 4)));
-      const modeledCredit = round(
-        Math.max(0.1, 1.6 * modeRiskMultiplier * ivMultiplier * dteFactor * distanceMultiplier),
-        2
-      );
-      const netCredit = modeledCredit;
+      const maxWingWidth = Math.max(shortPutStrike - longPutStrike, longCallStrike - shortCallStrike);
+      const netCredit = round(observedNetCredit, 2);
+      if (netCredit >= maxWingWidth) continue;
 
       let condorChance;
       if (cfg.label.includes('Conservative')) {
@@ -1210,21 +1055,51 @@ function generateIronCondorTrades({ chain, spotPrice, callWall, putWall, ivRank 
   return candidates.slice(0, 3);
 }
 
-function generateTopTrades({ chain, overallVerdict, spotPrice, maxPain, gammaFlip, callWall, putWall, ivRank = null, riskMode = 'balanced' }) {
-  if (shouldUseCallWallSpreadMode({ overallVerdict, spotPrice, callWall, ivRank })) {
-    const spreadTrades = generateBullCallSpreadTrades({ chain, spotPrice, callWall, ivRank });
-    if (spreadTrades.length) return spreadTrades;
-    const modeled = buildModeledBullCallSpreadFallback({ spotPrice, callWall, ivRank });
-    if (modeled) return [modeled];
+function generateTopTrades({ chain, overallVerdict, spotPrice, maxPain, gammaFlip, callWall, putWall, riskMode = 'balanced' }) {
+  if (shouldUseCallWallSpreadMode({ overallVerdict, spotPrice, callWall })) {
+    return generateBullCallSpreadTrades({ chain, spotPrice, callWall });
   }
 
   const dislocation = structuralDislocationState({ spotPrice, maxPain, callWall, putWall });
   if (overallVerdict === 'NEUTRAL (IRON CONDORS)' && !dislocation.isDislocated) {
-    const combos = generateIronCondorTrades({ chain, spotPrice, callWall, putWall, ivRank, riskMode });
-    if (combos.length) return combos;
+    return generateIronCondorTrades({ chain, spotPrice, callWall, putWall, riskMode });
   }
+  if (overallVerdict === 'NO TRADE') return [];
 
   const profile = buildTradeSelectionProfile({ overallVerdict, spotPrice, maxPain, gammaFlip, callWall, putWall, riskMode });
+
+  function completeTrades(candidates) {
+    if (profile.positionIntent !== 'short') return candidates;
+    return candidates.flatMap((short) => {
+      const put = short.type === 'put';
+      const wing = chain.filter((leg) => {
+        const strike = toNum(leg.strike);
+        const ask = toNum(leg.ask);
+        return leg.type === short.type && (leg.expiration || leg.expirationDate) === short.expiration
+          && Number.isFinite(strike) && (put ? strike < short.strike : strike > short.strike)
+          && Number.isFinite(ask) && ask > 0;
+      }).sort((a, b) => Math.abs(a.strike - short.strike) - Math.abs(b.strike - short.strike))
+        .find((leg) => {
+          const credit = round(short.bid - leg.ask);
+          return credit > 0 && credit < Math.abs(leg.strike - short.strike);
+        });
+      if (!wing) return [];
+      const credit = round(short.bid - wing.ask);
+      return [{
+        type: put ? 'bull-put-spread' : 'bear-call-spread',
+        strategy: put ? 'Bull put credit spread' : 'Bear call credit spread',
+        strike: `Short ${short.strike} / Long ${wing.strike}`,
+        expiration: short.expiration,
+        currentPrice: credit,
+        priceLabel: `+$${credit.toFixed(2)} Credit`,
+        score: short.score,
+        legs: {
+          short: { strike: short.strike, contract: short.contract },
+          long: { strike: toNum(wing.strike), contract: wing.contract || null }
+        }
+      }];
+    });
+  }
 
   const filtered = chain.filter((contract) => {
     const type = String(contract?.type || '').toLowerCase();
@@ -1338,7 +1213,8 @@ function generateTopTrades({ chain, overallVerdict, spotPrice, maxPain, gammaFli
 
   // Fallback: if strict strategy constraints produce too few contracts, relax strike window and widen DTE,
   // but preserve strategy type mapping and explicitly avoid same-day noise.
-  if (scored.length >= 3) return scored.slice(0, 3);
+  const strictTrades = completeTrades(scored);
+  if (strictTrades.length >= 3) return strictTrades.slice(0, 3);
 
   const relaxedMinDte = Math.max(2, Math.min(profile.minDte, 7));
   const relaxedMaxDte = Math.max(profile.maxDte, 90);
@@ -1458,7 +1334,9 @@ function generateTopTrades({ chain, overallVerdict, spotPrice, maxPain, gammaFli
     return bValue - aValue;
   });
 
-  return relaxed.slice(0, 3);
+  const trades = [...strictTrades, ...completeTrades(relaxed)];
+  return trades.filter((trade, index) => trades.findIndex((other) => other.strike === trade.strike
+    && other.type === trade.type && other.expiration === trade.expiration) === index).slice(0, 3);
 }
 
 function daysToExpiration(expiration) {
@@ -1512,7 +1390,24 @@ function generateRecommendations({ chain, verdict, maxPain, gammaFlip, callWall,
   }));
 }
 
-export function buildOptionsRecommendationScorecard({ symbol, spotPrice, contracts, historicalCloses = [], riskMode = 'balanced', marketContext = {} }) {
+// Shared options-structure levels (max pain, walls, gamma flip) so other engines
+// (e.g. investor recommendations) use the same math instead of re-deriving proxies.
+export function computeOptionsStructure(contracts, spotPrice) {
+  const chain = (Array.isArray(contracts) ? contracts : [])
+    .map((c) => ({ ...c, type: String(c?.type || '').toLowerCase() }))
+    .filter((c) => c.type === 'call' || c.type === 'put');
+  if (!chain.length) return { maxPain: null, callWall: null, putWall: null, gammaFlip: null };
+  const structural = selectStructuralChain(chain, spotPrice);
+  const { callWall, putWall } = findWalls(structural, spotPrice);
+  return {
+    maxPain: calculateMaxPain(structural),
+    callWall,
+    putWall,
+    gammaFlip: estimateGammaFlip(chain, spotPrice)
+  };
+}
+
+export function buildOptionsRecommendationScorecard({ symbol, spotPrice, contracts, historicalCloses = [], riskMode = 'balanced' }) {
   const chain = Array.isArray(contracts)
     ? contracts
       .map((c) => ({
@@ -1522,10 +1417,7 @@ export function buildOptionsRecommendationScorecard({ symbol, spotPrice, contrac
       .filter((c) => c.type === 'call' || c.type === 'put')
     : [];
 
-  // IV Rank = percentile of current 20-day realized vol vs its own rolling history.
-  // This is the industry-standard interpretation and doesn't rely on unreliable Yahoo IV feeds.
-  // High rank = vol is elevated vs history → premium selling favored.
-  // Low rank = vol is compressed vs history → option buying favored.
+  // The realized volatility percentile provides context for the recent stock-price regime.
   const rvHistory = rollingRealizedVolatility(historicalCloses, 20);
   const latestRV = rvHistory.length > 0 ? rvHistory[rvHistory.length - 1] : null;
   const ivRank = (() => {
@@ -1534,16 +1426,17 @@ export function buildOptionsRecommendationScorecard({ symbol, spotPrice, contrac
     return Math.round((below / rvHistory.length) * 100);
   })();
 
-  // Keep currentIV as supplementary context (median of 14-60 DTE ATM contracts, or null).
+  // Use the median near-the-money IV from quoted contracts expiring in 14–45 days.
   const avgCurrentIV = (() => {
     const spot = toNum(spotPrice);
     const isValidIV = (c) => {
       const iv = toNum(c.impliedVolatility);
       const ask = toNum(c.ask);
+      const bid = toNum(c.bid);
       const dte = daysToExpiration(c.expiration || c.expirationDate);
       return Number.isFinite(iv) && iv >= 0.05 && iv <= 2.0
-        && Number.isFinite(ask) && ask > 0
-        && Number.isFinite(dte) && dte >= 7 && dte <= 90;
+        && Number.isFinite(bid) && bid > 0 && Number.isFinite(ask) && ask >= bid
+        && Number.isFinite(dte) && dte >= 14 && dte <= 45;
     };
     const atmVals = Number.isFinite(spot) && spot > 0
       ? chain
@@ -1554,11 +1447,10 @@ export function buildOptionsRecommendationScorecard({ symbol, spotPrice, contrac
           .map((c) => toNum(c.impliedVolatility))
           .filter((v) => Number.isFinite(v))
       : [];
-    const allVals = chain.filter(isValidIV).map((c) => toNum(c.impliedVolatility)).filter((v) => Number.isFinite(v));
-    const vals = atmVals.length >= 3 ? atmVals : allVals;
-    if (vals.length === 0) return null;
-    const sorted = [...vals].sort((a, b) => a - b);
-    return sorted[Math.floor(sorted.length / 2)];
+    if (atmVals.length < 3) return null;
+    const sorted = atmVals.sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
   })();
   const structuralChain = selectStructuralChain(chain, spotPrice);
   const maxPain = calculateMaxPain(structuralChain);
@@ -1567,7 +1459,10 @@ export function buildOptionsRecommendationScorecard({ symbol, spotPrice, contrac
   const flow = buildFlowTells(chain);
   const triad = triadVerdict({ spotPrice, gammaFlip, maxPain, callWall, putWall, flow });
   const scorecard = scoreEngine({ spotPrice, gammaFlip, maxPain, callWall, putWall, ivRank, flow, chain });
-  const advanced = advancedVerdict({ spotPrice, gammaFlip, maxPain, callWall, putWall, flow, ivRank, velocityScore: scorecard.velocity, regimeScore: scorecard.regime });
+  const volatilityRatio = Number.isFinite(avgCurrentIV) && Number.isFinite(latestRV) && latestRV > 0
+    ? avgCurrentIV / latestRV : null;
+  const advanced = advancedVerdict({ spotPrice, gammaFlip, maxPain, callWall, putWall, volatilityRatio,
+    velocityScore: scorecard.velocity, regimeScore: scorecard.regime });
   const recommendations = generateRecommendations({
     chain,
     verdict: triad.verdict,
@@ -1584,129 +1479,24 @@ export function buildOptionsRecommendationScorecard({ symbol, spotPrice, contrac
     gammaFlip,
     callWall,
     putWall,
-    ivRank,
     riskMode
   });
 
-  const targetExpirationDate = (() => {
-    const exps = Array.from(new Set(
-      chain
-        .map((c) => c.expiration || c.expirationDate)
-        .filter((v) => !!v)
-    ));
-    if (!exps.length) return '2026-06-18';
-    const dated = exps
-      .map((exp) => ({ exp, dte: daysToExpiration(exp) }))
-      .filter((x) => Number.isFinite(x.dte))
-      .sort((a, b) => a.dte - b.dte);
-    const preferred = dated.find((x) => x.dte >= 14);
-    return (preferred?.exp || dated[0]?.exp || exps[0] || '2026-06-18');
-  })();
-
-  const averageStrikeVolume = (() => {
-    const vals = chain
-      .map((c) => Math.max(0, toNum(c.volume) || 0))
-      .filter((v) => v > 0);
-    if (!vals.length) return 0;
-    return round(vals.reduce((s, v) => s + v, 0) / vals.length, 0);
-  })();
-
-  const averageStrikeOI = (() => {
-    const vals = chain
-      .map((c) => Math.max(0, toNum(c.openInterest) || 0))
-      .filter((v) => v > 0);
-    if (!vals.length) return 0;
-    return round(vals.reduce((s, v) => s + v, 0) / vals.length, 0);
-  })();
-
   const normalizedTopTrades = topTrades.map((trade) => {
-    const typeText = String(trade?.type || '').toLowerCase();
-    const strategyText = String(trade?.strategy || '').toLowerCase();
-    const isSpread = typeText.includes('spread') || strategyText.includes('spread');
-    const vol = Math.max(0, toNum(trade?.volume) || 0);
-    const oi = Math.max(0, toNum(trade?.openInterest) || 0);
-    const premium = toNum(trade?.currentPrice);
-
-    const priceLabel = (() => {
-      if (String(trade?.priceLabel || '').trim()) return trade.priceLabel;
-      if (isSpread && Number.isFinite(premium)) return `-$${round(Math.abs(premium), 2)} Debit`;
-      if (Number.isFinite(premium)) return `$${round(premium, 2)}`;
-      return trade?.priceLabel || null;
-    })();
-
+    const premium = toNum(trade.currentPrice);
     return {
       ...trade,
-      expiration: trade?.expiration || (isSpread ? targetExpirationDate : null),
-      priceLabel,
-      volume: vol > 0 ? vol : (isSpread ? Math.max(1, averageStrikeVolume) : vol),
-      openInterest: oi > 0 ? oi : (isSpread ? Math.max(1, averageStrikeOI) : oi)
+      priceLabel: trade.priceLabel || (Number.isFinite(premium) ? `$${premium.toFixed(2)} Debit` : null)
     };
   });
 
-  let verdictReason = advanced.verdictReason;
-  let tradeCardContext = null;
-  if (advanced.overallVerdict === 'BULLISH (SELL PUT SPREADS)' && topTrades.length > 0) {
-    const top = topTrades[0];
-    const chosenStrike = Number.isFinite(toNum(top?.strike)) ? round(top.strike, 2) : round(putWall, 2);
-    const chosenPremium = Number.isFinite(toNum(top?.currentPrice)) ? round(top.currentPrice, 2) : null;
-    const monthName = getMonthName(top?.expiration);
-    const distToPain = Number.isFinite(toNum(scorecard.distanceToMaxPainPct))
-      ? `${round(scorecard.distanceToMaxPainPct, 2)}%`
-      : 'N/A';
-    const premiumText = Number.isFinite(chosenPremium) ? `$${chosenPremium}` : 'a favorable premium';
-    verdictReason = `Spot ($${round(spotPrice, 2)}) shows strong upward velocity (${round(scorecard.velocity, 0)}) above Gamma Flip ($${round(gammaFlip, 2)}). With IV Rank at ${round(ivRank, 0)}%, options are overpriced. Strategy: Sell ${monthName} Bull Put Spreads targeting the $${chosenStrike} structural support zone to optimize premium yield (${premiumText}) while preserving a safety cushion above the baseline $${round(putWall, 2)} Put Wall. Distance to max pain: ${distToPain}.`;
-    tradeCardContext = buildShortPutTradeCardContext({
-      spotPrice,
-      low52W: marketContext?.low52W,
-      earningsDate: marketContext?.earningsDate,
-      averageInsiderPrice: marketContext?.averageInsiderPrice
-    }, top);
-  } else if (advanced.overallVerdict === 'BULLISH (BUY CALLS)' && topTrades.length > 0) {
-    const top = topTrades[0];
-    const monthName = getMonthName(top?.expiration);
-    const topType = String(top?.type || '').toLowerCase();
-    const chosenStrike = Number.isFinite(toNum(top?.strike)) ? round(top.strike, 2) : round(callWall, 2);
-    const callTarget = Number.isFinite(toNum(callWall)) ? round(callWall, 2) : round(chosenStrike, 2);
-    const chanceText = Number.isFinite(toNum(top?.chanceOfProfit)) ? `${round(top.chanceOfProfit, 0)}%` : 'N/A';
-    if (topType === 'bull-call-spread') {
-      const ivText = Number.isFinite(toNum(ivRank)) ? round(ivRank, 0) : 'N/A';
-      verdictReason = `Spot ($${round(spotPrice, 2)}) is pressing into overhead $${callTarget} Call Wall resistance with elevated IV Rank (${ivText}%). Strategy: Deploy the ${monthName} ${String(top?.strike || `${round(spotPrice, 2)} / ${callTarget}`)} Bull Call Spread to cap theta exposure and monetize wall-defined upside with an estimated ${chanceText} chance of profit.`;
-    } else {
-      verdictReason = `Spot ($${round(spotPrice, 2)}) is efficiently above Gamma Flip ($${round(gammaFlip, 2)}) with moderate IV Rank (${round(ivRank, 0)}%). Strategy: Buy the ${monthName} $${chosenStrike} Call outright, targeting the overhead $${callTarget} Call Wall with an estimated ${chanceText} chance of profit at breakeven.`;
-    }
-  } else if (advanced.overallVerdict === 'NEUTRAL (IRON CONDORS)' && topTrades.length > 0 && String(topTrades[0]?.type || '').toLowerCase() === 'iron-condor') {
-    const top = topTrades[0];
-    const monthName = getMonthName(top?.expiration);
-    const bracket = String(top?.strike || `${round(putWall, 2)} / ${round(callWall, 2)}`);
-    const chanceText = Number.isFinite(toNum(top?.chanceOfProfit)) ? `${round(top.chanceOfProfit, 0)}%` : 'N/A';
-    const creditText = Number.isFinite(toNum(top?.currentPrice)) ? `+$${round(top.currentPrice, 2)} credit` : 'a net credit';
-    const pinText = pinningDescription(spotPrice, maxPain);
-    verdictReason = `Spot ($${round(spotPrice, 2)}) ${pinText} and is trading around Gamma Flip ($${round(gammaFlip, 2)}). Expect range-bound consolidation between $${round(putWall, 2)} and $${round(callWall, 2)}. Strategy: Deploy ${monthName} Iron Condors around ${bracket} for ${creditText}, with an estimated ${chanceText} chance of profit.`;
-  }
-
-  const narrativeTrade = normalizedTopTrades[0] || null;
-  const narrativeType = String(narrativeTrade?.type || '').toLowerCase();
-  if (narrativeTrade && (narrativeType.includes('spread') || narrativeType.includes('iron-condor'))) {
-    const { longStrike, shortStrike } = parseStrikePair(narrativeTrade, spotPrice, callWall);
-    const signedPremium = signedPremiumFromTrade(narrativeTrade);
-    const expirationMonth = getMonthName(narrativeTrade?.expiration);
-    verdictReason = generateNarrativeReason({
-      spot: spotPrice,
-      callWall,
-      putWall,
-      maxPain,
-      ivRank,
-      strategyName: narrativeTrade?.strategy || narrativeTrade?.type || advanced.overallVerdict,
-      longStrike,
-      shortStrike,
-      netDebitOrCredit: signedPremium,
-      chanceOfProfit: toNum(narrativeTrade?.chanceOfProfit),
-      expirationMonth
-    });
-  }
+  const verdictReason = normalizedTopTrades.length || advanced.overallVerdict === 'NO TRADE'
+    ? advanced.verdictReason
+    : advanced.verdictReason + ' No matching option setup passed the contract filters.';
 
   return {
     symbol,
+    outlook: advanced.outlook,
     riskMode,
     spotPrice: round(spotPrice, 2),
     triadVerdict: triad,
@@ -1724,14 +1514,17 @@ export function buildOptionsRecommendationScorecard({ symbol, spotPrice, contrac
       currentIV: round(avgCurrentIV, 4),
       realizedVol: round(latestRV, 4),
       ivRank,
+      realizedVolPercentile: ivRank,
+      impliedToRealizedRatio: round(volatilityRatio),
       historicalSampleSize: rvHistory.length
     },
-    tradeCardContext,
+    tradeCardContext: null,
     topTrades: normalizedTopTrades,
     recommendations,
     assumptions: [
-      'Gamma Flip is an estimate based on OI-weighted call/put IV balance by strike.',
-      'IV Rank uses realized-volatility history as fallback when historical option IV is unavailable.'
+      'Gamma Flip is the zero-crossing of aggregate dealer gamma exposure (Black-Scholes gamma x open interest, calls +, puts -) across a +/-25% spot grid.',
+      'Max Pain and OI walls are computed on the front expiry that has meaningful open interest.',
+      'Premium strategy uses an IV-to-realized-volatility heuristic. It does not measure fair option value or forecast future volatility.'
     ]
   };
 }

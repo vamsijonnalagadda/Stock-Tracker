@@ -11,21 +11,14 @@ function round(value, digits = 2) {
   return Math.round(n * p) / p;
 }
 
-function clamp(value, min, max) {
-  const n = toNum(value);
-  if (!Number.isFinite(n)) return min;
-  return Math.max(min, Math.min(max, n));
+function pullbackLevel(spot, ...levels) {
+  const price = round(spot);
+  const candidates = levels.map((level) => round(level)).filter((level) => level > 0 && level < price);
+  return candidates.length ? Math.max(...candidates) : null;
 }
 
-function computeStrategicDipTarget({ spot, ema50, ema200, putWall, maxPain }) {
-  const structuralFloors = [ema200, putWall, maxPain].filter((v) => Number.isFinite(v));
-  if (structuralFloors.length) {
-    return round(Math.max(...structuralFloors), 2);
-  }
-  if (Number.isFinite(ema200)) return round(ema200, 2);
-  if (Number.isFinite(putWall)) return round(putWall, 2);
-  if (Number.isFinite(ema50)) return round(ema50, 2);
-  return null;
+function priceLabel(price) {
+  return Number.isFinite(price) ? `$${price.toFixed(2)}` : 'Unavailable';
 }
 
 function horizonVerdict(data) {
@@ -46,14 +39,22 @@ function horizonVerdict(data) {
   } = data;
 
   let short = { verdict: 'HOLD', allocation: '0%', targetZone: 'Neutral' };
-  if ((Number.isFinite(rsi) && rsi >= 70) || (Number.isFinite(spot) && Number.isFinite(gammaFlip) && spot < gammaFlip)) {
+  const overbought = Number.isFinite(rsi) && rsi >= 70;
+  const oversold = Number.isFinite(rsi) && rsi <= 35;
+  const belowFlip = Number.isFinite(spot) && Number.isFinite(gammaFlip) && spot < gammaFlip;
+  const uptrendAboveFlip = Number.isFinite(spot) && Number.isFinite(gammaFlip) && spot > gammaFlip
+    && Number.isFinite(ema8) && Number.isFinite(ema50) && ema8 > ema50;
+  const weakTrend = (Number.isFinite(spot) && Number.isFinite(ema8) && spot < ema8)
+    || (Number.isFinite(ema8) && Number.isFinite(ema50) && ema8 < ema50);
+  if (oversold && (belowFlip || weakTrend)) {
+    short = { verdict: 'WATCH', allocation: 'Wait for a reversal', targetZone: 'Oversold with weak momentum' };
+  } else if (overbought || belowFlip) {
     short = {
       verdict: 'SELL',
       allocation: 'Reduce Tactical Units',
-      targetZone: Number.isFinite(gammaFlip) ? `$${round(gammaFlip, 2)}` : 'Gamma Pivot'
+      targetZone: Number.isFinite(gammaFlip) ? `Gamma pivot ${priceLabel(gammaFlip)}` : 'No gamma pivot available'
     };
-  } else if ((Number.isFinite(rsi) && rsi <= 35)
-      || (Number.isFinite(spot) && Number.isFinite(gammaFlip) && spot > gammaFlip && Number.isFinite(ema8) && Number.isFinite(ema50) && ema8 > ema50)) {
+  } else if ((oversold && Number.isFinite(ema8) && spot >= ema8) || uptrendAboveFlip) {
     short = {
       verdict: 'BUY',
       allocation: 'Aggressive Trading Allocation',
@@ -67,38 +68,41 @@ function horizonVerdict(data) {
     : null;
   if ((Number.isFinite(spot) && Number.isFinite(analystTarget) && spot > analystTarget)
       || (Number.isFinite(distanceToMaxPain) && distanceToMaxPain > 15)) {
-    const dip = [ema50, maxPain, putWall].filter((v) => Number.isFinite(v));
-    const dipTarget = dip.length ? Math.max(...dip) : null;
+    const dipTarget = pullbackLevel(spot, ema50, maxPain, putWall);
     medium = {
       verdict: 'ACCUMULATE ON DIP',
       allocation: 'Wait for Pullback / Staged Entry',
-      targetZone: Number.isFinite(dipTarget) ? `$${round(dipTarget, 2)}` : 'Support Zone'
+      targetZone: Number.isFinite(dipTarget) ? `Pullback near ${priceLabel(dipTarget)}` : 'No lower entry level identified'
     };
   } else if (Number.isFinite(spot) && Number.isFinite(analystTarget) && spot <= analystTarget * 0.9 && (!Number.isFinite(putWall) || spot > putWall)) {
-    medium = {
-      verdict: 'BUY',
-      allocation: 'Core Accumulation',
-      targetZone: Number.isFinite(maxPain) ? `$${round(maxPain, 2)}` : 'Value Zone'
-    };
+    medium = Number.isFinite(ema50) && spot >= ema50
+      ? { verdict: 'BUY', allocation: 'Core Accumulation', targetZone: `Current quote ${priceLabel(spot)}` }
+      : { verdict: 'WATCH', allocation: 'Wait for price stabilization', targetZone: Number.isFinite(ema50)
+        ? `Below the 50-day EMA at ${priceLabel(ema50)}` : '50-day EMA unavailable' };
   }
 
   let long = { verdict: 'HOLD', allocation: 'Core Hold', targetZone: 'Baseline' };
-  const fundamentallyElite = Number.isFinite(yoyGrowth) && Number.isFinite(pe) && Number.isFinite(industryPe)
-    ? (yoyGrowth > 20 && pe <= industryPe * 1.25)
+  // Loss-making companies (pe <= 0) have no meaningful multiple; treat as unknown.
+  const peOk = Number.isFinite(pe) && pe > 0;
+  const hasBenchmark = Number.isFinite(industryPe) && industryPe > 0;
+  const fundamentallyElite = Number.isFinite(yoyGrowth) && peOk
+    ? (yoyGrowth > 20 && pe <= (hasBenchmark ? industryPe * 1.25 : 30))
     : false;
-  if (fundamentallyElite && Number.isFinite(spot) && Number.isFinite(ema200) && spot <= ema200 * 1.08) {
+  if (fundamentallyElite && Number.isFinite(spot) && Number.isFinite(ema200) && spot < ema200 * 0.85) {
+    long = { verdict: 'WATCH', allocation: 'Wait for stabilization before adding', targetZone: 'Favorable fundamentals with a weak price trend' };
+  } else if (fundamentallyElite && Number.isFinite(spot) && Number.isFinite(ema200) && spot <= ema200 * 1.08) {
     long = {
       verdict: 'BUY',
       allocation: 'Heavy Overweight',
-      targetZone: Number.isFinite(ema200) ? `$${round(ema200, 2)}` : 'Generational Floor'
+      targetZone: `Current quote ${priceLabel(spot)}`
     };
   } else if (fundamentallyElite && Number.isFinite(spot) && Number.isFinite(ema200) && spot > ema200 * 1.15) {
     long = {
       verdict: 'ACCUMULATE ON DIP',
       allocation: 'Dollar-Cost Average',
-      targetZone: Number.isFinite(strategicDipTarget) ? `$${strategicDipTarget}` : (Number.isFinite(ema200) ? `$${round(ema200, 2)}` : 'Value Zone')
+      targetZone: Number.isFinite(strategicDipTarget) ? `Pullback near ${priceLabel(strategicDipTarget)}` : 'No lower entry level identified'
     };
-  } else if (Number.isFinite(pe) && Number.isFinite(industryPe) && Number.isFinite(yoyGrowth) && pe > industryPe * 2 && yoyGrowth < 5) {
+  } else if (peOk && Number.isFinite(yoyGrowth) && yoyGrowth < 5 && pe > (hasBenchmark ? industryPe * 2 : 50)) {
     long = {
       verdict: 'SELL',
       allocation: 'Structural Underweight',
@@ -106,7 +110,10 @@ function horizonVerdict(data) {
     };
   }
 
-  const summaryReason = `Short-term momentum reads ${short.verdict}, medium-term structure reads ${medium.verdict}, and long-term fundamentals read ${long.verdict}. This split reflects current momentum/flow vs valuation and growth durability.`;
+  short.evidence = `RSI ${round(rsi, 1) ?? 'unavailable'} · Gamma pivot ${priceLabel(gammaFlip)} · 8-day EMA ${priceLabel(ema8)} · 50-day EMA ${priceLabel(ema50)}`;
+  medium.evidence = `Analyst target ${priceLabel(analystTarget)} · Options max pain ${priceLabel(maxPain)} · Put wall ${priceLabel(putWall)}`;
+  long.evidence = `Revenue growth ${Number.isFinite(yoyGrowth) ? round(yoyGrowth, 1) + '%' : 'unavailable'} · P/E ${peOk ? round(pe) : 'unavailable'} · Sector P/E ${hasBenchmark ? round(industryPe) : 'unavailable'} · 200-day EMA ${priceLabel(ema200)}`;
+  const summaryReason = `Short-term momentum is ${short.verdict.toLowerCase()}, medium-term valuation is ${medium.verdict.toLowerCase()}, and the long-term view is ${long.verdict.toLowerCase()}. The entry guidance below uses the long-term view when All is selected.`;
   return { short, medium, long, summaryReason };
 }
 
@@ -120,6 +127,7 @@ function pickOverallFromHorizon(horizon, timeline) {
   if (longVerdict === 'BUY' && shortVerdict === 'SELL') return 'TACTICAL SPLIT (TRIM SHORT-TERM, BUY LONG-TERM)';
   if (longVerdict === 'SELL') return 'DEFENSIVE (LONG-TERM RISK)';
   if (longVerdict === 'BUY') return 'LONG-TERM BUY BIAS';
+  if (longVerdict === 'WATCH') return 'LONG-TERM WATCH';
   return 'BALANCED HOLD';
 }
 
@@ -140,13 +148,7 @@ export function buildInvestorRecommendationScorecard(input) {
   const industryPe = toNum(input?.industryPeAvg);
   const yoyGrowth = toNum(input?.yoyRevGrowth);
 
-  const strategicDipTarget = computeStrategicDipTarget({
-    spot,
-    ema50,
-    ema200,
-    putWall,
-    maxPain
-  });
+  const strategicDipTarget = pullbackLevel(spot, ema50, ema200, putWall, maxPain);
 
   const timeline = horizonVerdict({
     spot,
@@ -164,56 +166,21 @@ export function buildInvestorRecommendationScorecard(input) {
     strategicDipTarget
   });
 
-  const longTermFloor = Number.isFinite(strategicDipTarget) ? round(strategicDipTarget, 2) : null;
-
-  let mediumTermAnchor = Number.isFinite(ema50)
-    ? round(ema50, 2)
-    : (Number.isFinite(maxPain) ? round(maxPain, 2) : longTermFloor);
-  if (Number.isFinite(mediumTermAnchor) && Number.isFinite(longTermFloor)) {
-    mediumTermAnchor = round(Math.max(mediumTermAnchor, longTermFloor), 2);
-  }
-  if (Number.isFinite(mediumTermAnchor) && Number.isFinite(spot)) {
-    mediumTermAnchor = round(clamp(mediumTermAnchor, Number.isFinite(longTermFloor) ? longTermFloor : mediumTermAnchor, spot), 2);
-  }
-
-  const shortBaseTarget = (() => {
-    if (Number.isFinite(ema8) && Number.isFinite(spot) && ema8 < spot) return ema8;
-    if (Number.isFinite(spot)) return spot * 0.93;
-    return null;
-  })();
-  let shortTermTarget = Number.isFinite(shortBaseTarget) ? round(shortBaseTarget, 2) : null;
-  if (Number.isFinite(shortTermTarget) && Number.isFinite(spot)) {
-    const shortFloor = Number.isFinite(mediumTermAnchor)
-      ? mediumTermAnchor
-      : (Number.isFinite(longTermFloor) ? longTermFloor : shortTermTarget);
-    shortTermTarget = round(clamp(shortTermTarget, shortFloor, spot), 2);
-  }
-
-  const strategicDipZone = Number.isFinite(longTermFloor) ? `$${longTermFloor.toFixed(2)}` : null;
-  if (timeline.long?.verdict === 'HOLD') {
-    timeline.long = {
-      ...timeline.long,
-      targetZone: 'Baseline / Current'
-    };
-  } else if (strategicDipZone) {
-    timeline.long = {
-      ...timeline.long,
-      targetZone: strategicDipZone
-    };
-  }
-
-  if ((timeline.medium?.verdict === 'BUY' || timeline.medium?.verdict === 'ACCUMULATE ON DIP') && Number.isFinite(mediumTermAnchor)) {
-    timeline.medium = {
-      ...timeline.medium,
-      targetZone: `$${mediumTermAnchor.toFixed(2)}`
-    };
-  }
-
-  if (timeline.short?.verdict === 'SELL' && Number.isFinite(shortTermTarget)) {
-    timeline.short = {
-      ...timeline.short,
-      targetZone: `$${shortTermTarget.toFixed(2)}`
-    };
+  const selected = timeline[horizon === 'all' ? 'long' : horizon];
+  let entryGuidance = 'Wait for a clearer entry signal.';
+  if (!Number.isFinite(spot) || spot <= 0) {
+    entryGuidance = 'A current quote is unavailable. Reassess entry when price data returns.';
+  } else if (selected.verdict === 'BUY') {
+    entryGuidance = `The buy signal applies near the current quote of ${priceLabel(spot)}.`;
+  } else if (selected.verdict === 'ACCUMULATE ON DIP') {
+    const level = horizon === 'medium' ? pullbackLevel(spot, ema50, maxPain, putWall) : strategicDipTarget;
+    entryGuidance = Number.isFinite(level)
+      ? `Watch for a pullback toward ${priceLabel(level)} from ${priceLabel(spot)}.`
+      : `No lower entry level was identified below ${priceLabel(spot)}. Wait for a clearer setup.`;
+  } else if (selected.verdict === 'WATCH') {
+    entryGuidance = selected.allocation + '. ' + selected.targetZone + '.';
+  } else if (selected.verdict === 'SELL') {
+    entryGuidance = 'The selected horizon favors reducing exposure. Wait for the signal to improve before adding.';
   }
 
   const overallVerdict = pickOverallFromHorizon(horizon, timeline);
@@ -223,6 +190,9 @@ export function buildInvestorRecommendationScorecard(input) {
       : horizon === 'medium' ? `Medium-term ${timeline.medium.verdict}: ${timeline.medium.allocation}. Target zone ${timeline.medium.targetZone}.`
         : `Long-term ${timeline.long.verdict}: ${timeline.long.allocation}. Target zone ${timeline.long.targetZone}.`);
 
+  const coverageInputs = [spot, analystTarget, ema8, ema50, ema200, rsi, putWall, gammaFlip, maxPain, pe, industryPe, yoyGrowth];
+  const dataCoverage = round(coverageInputs.filter((v) => Number.isFinite(v)).length / coverageInputs.length, 2);
+
   const pctToTarget = (Number.isFinite(spot) && Number.isFinite(analystTarget) && spot !== 0)
     ? round(((analystTarget - spot) / spot) * 100, 1)
     : null;
@@ -231,7 +201,8 @@ export function buildInvestorRecommendationScorecard(input) {
     track: 'INVESTOR',
     horizon,
     overallVerdict,
-    reason,
+    reason: dataCoverage < 0.6 ? `${reason} (Limited data: ${Math.round(dataCoverage * 100)}% of inputs available, treat with caution.)` : reason,
+    dataCoverage,
     metrics: {
       spotPrice: round(spot, 2),
       targetPrice: round(analystTarget, 2),
@@ -240,8 +211,8 @@ export function buildInvestorRecommendationScorecard(input) {
       industryPe: round(industryPe, 2),
       yoyRevenueGrowthPct: round(yoyGrowth, 1),
       rsi14: round(rsi, 1),
-      shortTermTarget,
-      mediumTermAnchor,
+      shortTermTarget: pullbackLevel(spot, ema8),
+      mediumTermAnchor: pullbackLevel(spot, ema50, maxPain, putWall),
       ema50: round(ema50, 2),
       ema200: round(ema200, 2),
       putWall: round(putWall, 2),
@@ -255,8 +226,8 @@ export function buildInvestorRecommendationScorecard(input) {
       long: timeline.long
     },
     portfolioGuidance: {
-      currentHolders: horizon === 'short' ? timeline.short.allocation : timeline.long.allocation,
-      sideLineCapital: strategicDipZone ? `Wait for pullback near ${strategicDipZone}` : 'Use staged entries around technical support'
+      currentHolders: selected.allocation,
+      sideLineCapital: entryGuidance
     }
   };
 }

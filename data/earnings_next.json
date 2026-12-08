@@ -1,21 +1,32 @@
 {
-  "updatedAt": 1779667553081,
-  "weekStart": "2026-06-07",
+  "updatedAt": 1796650414741,
+  "weekStart": "2026-12-14",
   "days": {
-    "2026-06-11": [
+    "2026-12-18": [
       {
-        "symbol": "ADBE",
+        "symbol": "CCL",
         "hour": "amc",
-        "epsEst": 5.9506,
-        "revenueEst": 6588057559,
+        "epsEst": 0.2214,
+        "revenueEst": 6457063320,
         "isSp500": true,
-        "impliedMove": "±3.47%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "Adobe"
+        "impliedMove": "±3.95%",
+        "avgLast4EarningsMove": 1.42,
+        "lastEarningsMove": -2.76,
+        "companyName": "Carnival"
       },
       {
-        "symbol": "AUSI",
+        "symbol": "DRI",
+        "hour": "tbd",
+        "epsEst": 2.2831,
+        "revenueEst": 3304317010,
+        "isSp500": true,
+        "impliedMove": "±5.56%",
+        "avgLast4EarningsMove": 0.79,
+        "lastEarningsMove": 0.61,
+        "companyName": "Darden Restaurants"
+      },
+      {
+        "symbol": "SIF",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -23,10 +34,89 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "Aura Systems"
+        "companyName": "SIFCO Industries"
       },
       {
-        "symbol": "BTOC",
+        "symbol": "WGO",
+        "hour": "tbd",
+        "epsEst": 0.3373,
+        "revenueEst": 651886532,
+        "isSp500": false,
+        "impliedMove": "±7.60%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "Winnebago Industries"
+      }
+    ],
+    "2026-12-17": [
+      {
+        "symbol": "ACN",
+        "hour": "tbd",
+        "epsEst": 3.9896,
+        "revenueEst": 19577876107,
+        "isSp500": true,
+        "impliedMove": "±4.32%",
+        "avgLast4EarningsMove": 2.37,
+        "lastEarningsMove": -0.88,
+        "companyName": "Accenture"
+      },
+      {
+        "symbol": "CTAS",
+        "hour": "tbd",
+        "epsEst": 1.393,
+        "revenueEst": 3089232863,
+        "isSp500": true,
+        "impliedMove": "±3.08%",
+        "avgLast4EarningsMove": 0.38,
+        "lastEarningsMove": -0.59,
+        "companyName": "Cintas"
+      },
+      {
+        "symbol": "FDS",
+        "hour": "tbd",
+        "epsEst": 5.0447,
+        "revenueEst": 649545604,
+        "isSp500": true,
+        "impliedMove": "±9.63%",
+        "avgLast4EarningsMove": 2.47,
+        "lastEarningsMove": -2.59,
+        "companyName": "FactSet Research Systems"
+      },
+      {
+        "symbol": "MU",
+        "hour": "amc",
+        "epsEst": 39.3915,
+        "revenueEst": 63819965208,
+        "isSp500": true,
+        "impliedMove": "±4.00%",
+        "avgLast4EarningsMove": 3.45,
+        "lastEarningsMove": -2.64,
+        "companyName": "Micron Technology"
+      },
+      {
+        "symbol": "PAYX",
+        "hour": "tbd",
+        "epsEst": 1.3009,
+        "revenueEst": 1654488603,
+        "isSp500": true,
+        "impliedMove": "±4.31%",
+        "avgLast4EarningsMove": 1.14,
+        "lastEarningsMove": -1.34,
+        "companyName": "Paychex"
+      },
+      {
+        "symbol": "AVO",
+        "hour": "tbd",
+        "epsEst": 0.3257,
+        "revenueEst": 438971250,
+        "isSp500": false,
+        "impliedMove": "±13.32%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "Mission Produce"
+      },
+      {
+        "symbol": "BDL",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -34,10 +124,10 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "Armlogi"
+        "companyName": "Flanigan's Enterprises"
       },
       {
-        "symbol": "CLEV",
+        "symbol": "BRN",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -45,10 +135,43 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "Concrete Leveling Systems"
+        "companyName": "Barnwell Industries"
       },
       {
-        "symbol": "CRCW",
+        "symbol": "BYSI",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": "±324.55%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "BeyondSpring"
+      },
+      {
+        "symbol": "CAG",
+        "hour": "tbd",
+        "epsEst": 0.3477,
+        "revenueEst": 2951307940,
+        "isSp500": false,
+        "impliedMove": "±3.63%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "ConAgra Brands"
+      },
+      {
+        "symbol": "CTOR",
+        "hour": "tbd",
+        "epsEst": -0.0714,
+        "revenueEst": 3351720,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "Citius Oncology"
+      },
+      {
+        "symbol": "DFPH",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -56,10 +179,10 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "The Crypto"
+        "companyName": "DFP Healthcare Acquisitions Cor"
       },
       {
-        "symbol": "CRWS",
+        "symbol": "DTCKF",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -67,10 +190,10 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "Crown Crafts"
+        "companyName": "Davis Commodities"
       },
       {
-        "symbol": "GTEN",
+        "symbol": "EMCG",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -78,7 +201,552 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "Gores X"
+        "companyName": "EMCG"
+      },
+      {
+        "symbol": "IA",
+        "hour": "tbd",
+        "epsEst": 0.2747,
+        "revenueEst": 29603230,
+        "isSp500": false,
+        "impliedMove": "±11.31%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "IA"
+      },
+      {
+        "symbol": "JL",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "JL"
+      },
+      {
+        "symbol": "KMX",
+        "hour": "tbd",
+        "epsEst": 0.4653,
+        "revenueEst": 6679597710,
+        "isSp500": false,
+        "impliedMove": "±10.20%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "KMX"
+      },
+      {
+        "symbol": "LMNR",
+        "hour": "tbd",
+        "epsEst": 0.0791,
+        "revenueEst": 34923525,
+        "isSp500": false,
+        "impliedMove": "±6.84%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "LMNR"
+      },
+      {
+        "symbol": "MB",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "MB"
+      },
+      {
+        "symbol": "MSBB",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "MSBB"
+      },
+      {
+        "symbol": "OTLK",
+        "hour": "amc",
+        "epsEst": -0.0578,
+        "revenueEst": 3312623,
+        "isSp500": false,
+        "impliedMove": "±229.52%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "OTLK"
+      },
+      {
+        "symbol": "RYSMF",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "RYSMF"
+      },
+      {
+        "symbol": "SCHL",
+        "hour": "tbd",
+        "epsEst": 3.5904,
+        "revenueEst": 571263750,
+        "isSp500": false,
+        "impliedMove": "±10.08%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "SCHL"
+      },
+      {
+        "symbol": "SODI",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "SODI"
+      }
+    ],
+    "2026-12-16": [
+      {
+        "symbol": "JBL",
+        "hour": "tbd",
+        "epsEst": 4.0907,
+        "revenueEst": 11029594910,
+        "isSp500": true,
+        "impliedMove": "±8.10%",
+        "avgLast4EarningsMove": 2.33,
+        "lastEarningsMove": -2,
+        "companyName": "Jabil"
+      },
+      {
+        "symbol": "LEN",
+        "hour": "amc",
+        "epsEst": 1.5028,
+        "revenueEst": 8927871305,
+        "isSp500": true,
+        "impliedMove": "±4.28%",
+        "avgLast4EarningsMove": 1.22,
+        "lastEarningsMove": -1.62,
+        "companyName": "Lennar"
+      },
+      {
+        "symbol": "NKE",
+        "hour": "amc",
+        "epsEst": 0.3801,
+        "revenueEst": 11218942013,
+        "isSp500": true,
+        "impliedMove": "±3.74%",
+        "avgLast4EarningsMove": 2.64,
+        "lastEarningsMove": -2.41,
+        "companyName": "Nike"
+      },
+      {
+        "symbol": "ABM",
+        "hour": "bmo",
+        "epsEst": 1.2575,
+        "revenueEst": 2394401071,
+        "isSp500": false,
+        "impliedMove": "±6.16%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "ABM"
+      },
+      {
+        "symbol": "BLIN",
+        "hour": "tbd",
+        "epsEst": 0.0102,
+        "revenueEst": 5049000,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "BLIN"
+      },
+      {
+        "symbol": "FCEL",
+        "hour": "amc",
+        "epsEst": -0.3999,
+        "revenueEst": 47714916,
+        "isSp500": false,
+        "impliedMove": "±11.15%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "FCEL"
+      },
+      {
+        "symbol": "MLKN",
+        "hour": "tbd",
+        "epsEst": 0.4641,
+        "revenueEst": 1006403400,
+        "isSp500": false,
+        "impliedMove": "±11.90%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "MLKN"
+      },
+      {
+        "symbol": "PKTX",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "PKTX"
+      },
+      {
+        "symbol": "PMCB",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "PMCB"
+      },
+      {
+        "symbol": "PURE",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "PURE"
+      },
+      {
+        "symbol": "RFL",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "RFL"
+      },
+      {
+        "symbol": "SDCH",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "SDCH"
+      },
+      {
+        "symbol": "TOUR",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": "±7.89%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "TOUR"
+      },
+      {
+        "symbol": "UXIN",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "UXIN"
+      }
+    ],
+    "2026-12-15": [
+      {
+        "symbol": "GIS",
+        "hour": "tbd",
+        "epsEst": 0.9483,
+        "revenueEst": 4757089839,
+        "isSp500": true,
+        "impliedMove": "±5.63%",
+        "avgLast4EarningsMove": 1.41,
+        "lastEarningsMove": -0.27,
+        "companyName": "General Mills"
+      },
+      {
+        "symbol": "NDSN",
+        "hour": "amc",
+        "epsEst": 3.5292,
+        "revenueEst": 845543076,
+        "isSp500": true,
+        "impliedMove": "±10.62%",
+        "avgLast4EarningsMove": 1.05,
+        "lastEarningsMove": 0.46,
+        "companyName": "Nordson"
+      },
+      {
+        "symbol": "AMEN",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "AMEN"
+      },
+      {
+        "symbol": "AQUC",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "AQUC"
+      },
+      {
+        "symbol": "ATHR",
+        "hour": "tbd",
+        "epsEst": -0.0918,
+        "revenueEst": 383520,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "ATHR"
+      },
+      {
+        "symbol": "BACK",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "BACK"
+      },
+      {
+        "symbol": "CSBR",
+        "hour": "tbd",
+        "epsEst": 0.0204,
+        "revenueEst": 16700460,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "CSBR"
+      },
+      {
+        "symbol": "GNSS",
+        "hour": "tbd",
+        "epsEst": 0.0714,
+        "revenueEst": 18699996,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "GNSS"
+      },
+      {
+        "symbol": "HEI",
+        "hour": "amc",
+        "epsEst": 1.6618,
+        "revenueEst": 1444866711,
+        "isSp500": false,
+        "impliedMove": "±6.84%",
+        "avgLast4EarningsMove": 1.16,
+        "lastEarningsMove": 0.62,
+        "companyName": "HEI"
+      },
+      {
+        "symbol": "HUBC",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "HUBC"
+      },
+      {
+        "symbol": "JOB",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": 3.51,
+        "lastEarningsMove": 0,
+        "companyName": "JOB"
+      },
+      {
+        "symbol": "TTC",
+        "hour": "amc",
+        "epsEst": 0.9831,
+        "revenueEst": 1119134873,
+        "isSp500": false,
+        "impliedMove": "±6.65%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "TTC"
+      },
+      {
+        "symbol": "VERU",
+        "hour": "amc",
+        "epsEst": -0.3094,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": "±20.22%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "VERU"
+      },
+      {
+        "symbol": "WOR",
+        "hour": "tbd",
+        "epsEst": 0.7171,
+        "revenueEst": 359545254,
+        "isSp500": false,
+        "impliedMove": "±7.94%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "WOR"
+      },
+      {
+        "symbol": "YI",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "YI"
+      }
+    ],
+    "2026-12-14": [
+      {
+        "symbol": "ORCL",
+        "hour": "tbd",
+        "epsEst": 1.9338,
+        "revenueEst": 21747851113,
+        "isSp500": true,
+        "impliedMove": "±6.90%",
+        "avgLast4EarningsMove": 1.73,
+        "lastEarningsMove": -5.23,
+        "companyName": "Oracle"
+      },
+      {
+        "symbol": "ASPU",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "ASPU"
+      },
+      {
+        "symbol": "BANX",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": "±2.32%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "BANX"
+      },
+      {
+        "symbol": "BNC",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": "±21.09%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "BNC"
+      },
+      {
+        "symbol": "EBZT",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "EBZT"
+      },
+      {
+        "symbol": "EURK",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "EURK"
+      },
+      {
+        "symbol": "GLEI",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "GLEI"
+      },
+      {
+        "symbol": "GWOX",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "GWOX"
+      },
+      {
+        "symbol": "HFUS",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "HFUS"
+      },
+      {
+        "symbol": "HIHO",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 0,
+        "isSp500": false,
+        "impliedMove": null,
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "HIHO"
       },
       {
         "symbol": "HITC",
@@ -100,10 +768,10 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "Hammer Technology"
+        "companyName": "HMMR"
       },
       {
-        "symbol": "JVA",
+        "symbol": "IHT",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -111,10 +779,21 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "Coffee"
+        "companyName": "IHT"
       },
       {
-        "symbol": "LBSR",
+        "symbol": "IMPP",
+        "hour": "tbd",
+        "epsEst": 1.173,
+        "revenueEst": 75276000,
+        "isSp500": false,
+        "impliedMove": "±13.81%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "IMPP"
+      },
+      {
+        "symbol": "INHD",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -122,18 +801,18 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "Liberty Star Uranium & Metals C"
+        "companyName": "INHD"
       },
       {
-        "symbol": "LOVE",
+        "symbol": "KMTS",
         "hour": "tbd",
-        "epsEst": -1.0115,
-        "revenueEst": 139389803,
+        "epsEst": -0.6164,
+        "revenueEst": 32729984,
         "isSp500": false,
-        "impliedMove": "±11.62%",
+        "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "The Lovesac"
+        "companyName": "KMTS"
       },
       {
         "symbol": "MCRAA",
@@ -144,32 +823,10 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "McRae Industries"
+        "companyName": "MCRAA"
       },
       {
-        "symbol": "MH",
-        "hour": "tbd",
-        "epsEst": 0.1743,
-        "revenueEst": 453131834,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "McGraw Hill"
-      },
-      {
-        "symbol": "MNY",
-        "hour": "tbd",
-        "epsEst": -0.0707,
-        "revenueEst": 16480170,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "MoneyHero"
-      },
-      {
-        "symbol": "NATH",
+        "symbol": "NCPL",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -177,10 +834,10 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "Nathan's Famous"
+        "companyName": "NCPL"
       },
       {
-        "symbol": "NIMU",
+        "symbol": "NTZ",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -188,10 +845,32 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "Non-Invasive Monitoring Systems"
+        "companyName": "NTZ"
       },
       {
-        "symbol": "NIMU",
+        "symbol": "OPTT",
+        "hour": "tbd",
+        "epsEst": -0.918,
+        "revenueEst": 2891700,
+        "isSp500": false,
+        "impliedMove": "±417.54%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "OPTT"
+      },
+      {
+        "symbol": "PLCE",
+        "hour": "tbd",
+        "epsEst": 0,
+        "revenueEst": 321728400,
+        "isSp500": false,
+        "impliedMove": "±18.75%",
+        "avgLast4EarningsMove": null,
+        "lastEarningsMove": null,
+        "companyName": "PLCE"
+      },
+      {
+        "symbol": "RAC",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -199,10 +878,10 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "Non-Invasive Monitoring Systems"
+        "companyName": "RAC"
       },
       {
-        "symbol": "OLOX",
+        "symbol": "ROMA",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -210,32 +889,10 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "Olenox Industries"
+        "companyName": "ROMA"
       },
       {
-        "symbol": "PPIH",
-        "hour": "tbd",
-        "epsEst": 0.4896,
-        "revenueEst": 55080000,
-        "isSp500": false,
-        "impliedMove": "±13.09%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "PPIH"
-      },
-      {
-        "symbol": "PPIH",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": "±13.09%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "PPIH"
-      },
-      {
-        "symbol": "SKKY",
+        "symbol": "RSKIA",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -243,10 +900,10 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "SKKY"
+        "companyName": "RSKIA"
       },
       {
-        "symbol": "SVIN",
+        "symbol": "RTEZ",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -254,34 +911,10 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "SVIN"
+        "companyName": "RTEZ"
       },
       {
-        "symbol": "WTER",
-        "hour": "amc",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "WTER"
-      }
-    ],
-    "2026-06-10": [
-      {
-        "symbol": "AGX",
-        "hour": "tbd",
-        "epsEst": 2.3331,
-        "revenueEst": 258587068,
-        "isSp500": false,
-        "impliedMove": "±16.54%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "AGX"
-      },
-      {
-        "symbol": "BRRE",
+        "symbol": "RYES",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -289,43 +922,10 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "BRRE"
+        "companyName": "RYES"
       },
       {
-        "symbol": "CHWY",
-        "hour": "tbd",
-        "epsEst": 0.2521,
-        "revenueEst": 3440832391,
-        "isSp500": false,
-        "impliedMove": "±4.51%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "CHWY"
-      },
-      {
-        "symbol": "CNM",
-        "hour": "tbd",
-        "epsEst": 0.6868,
-        "revenueEst": 1924204610,
-        "isSp500": false,
-        "impliedMove": "±9.30%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "CNM"
-      },
-      {
-        "symbol": "DAKT",
-        "hour": "tbd",
-        "epsEst": 0.153,
-        "revenueEst": 205020000,
-        "isSp500": false,
-        "impliedMove": "±9.89%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "DAKT"
-      },
-      {
-        "symbol": "FRD",
+        "symbol": "SCGY",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -333,10 +933,10 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "FRD"
+        "companyName": "SCGY"
       },
       {
-        "symbol": "IDWM",
+        "symbol": "SRGZ",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -344,10 +944,10 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "IDWM"
+        "companyName": "SRGZ"
       },
       {
-        "symbol": "IEHC",
+        "symbol": "VALU",
         "hour": "tbd",
         "epsEst": 0,
         "revenueEst": 0,
@@ -355,649 +955,18 @@
         "impliedMove": null,
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "IEHC"
+        "companyName": "VALU"
       },
       {
-        "symbol": "IVDN",
+        "symbol": "ZDGE",
         "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
+        "epsEst": 0.0204,
+        "revenueEst": 7833600,
         "isSp500": false,
-        "impliedMove": null,
+        "impliedMove": "±8.74%",
         "avgLast4EarningsMove": null,
         "lastEarningsMove": null,
-        "companyName": "IVDN"
-      },
-      {
-        "symbol": "LAKE",
-        "hour": "tbd",
-        "epsEst": -0.1632,
-        "revenueEst": 48297000,
-        "isSp500": false,
-        "impliedMove": "±17.85%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "LAKE"
-      },
-      {
-        "symbol": "MAYS",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "MAYS"
-      },
-      {
-        "symbol": "ME",
-        "hour": "amc",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "ME"
-      },
-      {
-        "symbol": "MSB",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": "±10.42%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "MSB"
-      },
-      {
-        "symbol": "NOBH",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "NOBH"
-      },
-      {
-        "symbol": "RH",
-        "hour": "tbd",
-        "epsEst": -2.1829,
-        "revenueEst": 816844590,
-        "isSp500": false,
-        "impliedMove": "±6.12%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "RH"
-      },
-      {
-        "symbol": "SFIX",
-        "hour": "amc",
-        "epsEst": -0.0587,
-        "revenueEst": 339161220,
-        "isSp500": false,
-        "impliedMove": "±27.57%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "SFIX"
-      },
-      {
-        "symbol": "THO",
-        "hour": "tbd",
-        "epsEst": 1.9894,
-        "revenueEst": 2695318118,
-        "isSp500": false,
-        "impliedMove": "±11.08%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "THO"
-      },
-      {
-        "symbol": "VRA",
-        "hour": "tbd",
-        "epsEst": -0.3333,
-        "revenueEst": 49607160,
-        "isSp500": false,
-        "impliedMove": "±28.75%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "VRA"
-      },
-      {
-        "symbol": "YRD",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": "±58.44%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "YRD"
-      }
-    ],
-    "2026-06-09": [
-      {
-        "symbol": "CASY",
-        "hour": "amc",
-        "epsEst": 3.393,
-        "revenueEst": 4296127942,
-        "isSp500": true,
-        "impliedMove": "±7.77%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "Caseys General Stores"
-      },
-      {
-        "symbol": "SJM",
-        "hour": "amc",
-        "epsEst": 2.6694,
-        "revenueEst": 2285142553,
-        "isSp500": true,
-        "impliedMove": "±5.86%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "The J.M. Smucker"
-      },
-      {
-        "symbol": "ABM",
-        "hour": "tbd",
-        "epsEst": 0.883,
-        "revenueEst": 2235990085,
-        "isSp500": false,
-        "impliedMove": "±6.34%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "ABM"
-      },
-      {
-        "symbol": "APXIF",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "APXIF"
-      },
-      {
-        "symbol": "BARK",
-        "hour": "amc",
-        "epsEst": -0.816,
-        "revenueEst": 98065523,
-        "isSp500": false,
-        "impliedMove": "±30.69%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "BARK"
-      },
-      {
-        "symbol": "CGNT",
-        "hour": "tbd",
-        "epsEst": 0.0864,
-        "revenueEst": 107256825,
-        "isSp500": false,
-        "impliedMove": "±13.30%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "CGNT"
-      },
-      {
-        "symbol": "CNM",
-        "hour": "bmo",
-        "epsEst": 0.6868,
-        "revenueEst": 1924204610,
-        "isSp500": false,
-        "impliedMove": "±9.30%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "CNM"
-      },
-      {
-        "symbol": "GIII",
-        "hour": "tbd",
-        "epsEst": -0.2655,
-        "revenueEst": 540516360,
-        "isSp500": false,
-        "impliedMove": "±12.22%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "GIII"
-      },
-      {
-        "symbol": "HEOL",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "HEOL"
-      },
-      {
-        "symbol": "JILL",
-        "hour": "tbd",
-        "epsEst": 0.5763,
-        "revenueEst": 149613600,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "JILL"
-      },
-      {
-        "symbol": "LMNR",
-        "hour": "tbd",
-        "epsEst": -0.2142,
-        "revenueEst": 21371723,
-        "isSp500": false,
-        "impliedMove": "±12.63%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "LMNR"
-      },
-      {
-        "symbol": "OXM",
-        "hour": "tbd",
-        "epsEst": 1.2783,
-        "revenueEst": 395067388,
-        "isSp500": false,
-        "impliedMove": "±11.67%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "OXM"
-      },
-      {
-        "symbol": "SAIL",
-        "hour": "tbd",
-        "epsEst": 0.0453,
-        "revenueEst": 281541522,
-        "isSp500": false,
-        "impliedMove": "±15.65%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "SAIL"
-      },
-      {
-        "symbol": "TITN",
-        "hour": "tbd",
-        "epsEst": -0.6885,
-        "revenueEst": 495330360,
-        "isSp500": false,
-        "impliedMove": "±22.62%",
-        "avgLast4EarningsMove": 2.14,
-        "lastEarningsMove": 2.13,
-        "companyName": "TITN"
-      },
-      {
-        "symbol": "TPHS",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "TPHS"
-      },
-      {
-        "symbol": "UNFI",
-        "hour": "tbd",
-        "epsEst": 0.7925,
-        "revenueEst": 7959361471,
-        "isSp500": false,
-        "impliedMove": "±11.24%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "UNFI"
-      },
-      {
-        "symbol": "VLGEA",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "VLGEA"
-      },
-      {
-        "symbol": "WELNF",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "WELNF"
-      },
-      {
-        "symbol": "YEXT",
-        "hour": "tbd",
-        "epsEst": 0.1326,
-        "revenueEst": 114342000,
-        "isSp500": false,
-        "impliedMove": "±18.94%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "YEXT"
-      }
-    ],
-    "2026-06-08": [
-      {
-        "symbol": "CPB",
-        "hour": "bmo",
-        "epsEst": 0.4962,
-        "revenueEst": 2412227187,
-        "isSp500": true,
-        "impliedMove": "±2.89%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "The Campbell's"
-      },
-      {
-        "symbol": "AGAE",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "AGAE"
-      },
-      {
-        "symbol": "ASGI",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "ASGI"
-      },
-      {
-        "symbol": "ASO",
-        "hour": "tbd",
-        "epsEst": 0.9454,
-        "revenueEst": 1443606130,
-        "isSp500": false,
-        "impliedMove": "±3.75%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "ASO"
-      },
-      {
-        "symbol": "BESS",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "BESS"
-      },
-      {
-        "symbol": "CBRL",
-        "hour": "bmo",
-        "epsEst": -0.4624,
-        "revenueEst": 791592042,
-        "isSp500": false,
-        "impliedMove": "±12.62%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "CBRL"
-      },
-      {
-        "symbol": "CELU",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "CELU"
-      },
-      {
-        "symbol": "CMTL",
-        "hour": "tbd",
-        "epsEst": -0.2754,
-        "revenueEst": 112409100,
-        "isSp500": false,
-        "impliedMove": "±15.97%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "CMTL"
-      },
-      {
-        "symbol": "COE",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "COE"
-      },
-      {
-        "symbol": "DBI",
-        "hour": "tbd",
-        "epsEst": 0.0202,
-        "revenueEst": 701273300,
-        "isSp500": false,
-        "impliedMove": "±26.94%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "DBI"
-      },
-      {
-        "symbol": "FTRS",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "FTRS"
-      },
-      {
-        "symbol": "GME",
-        "hour": "tbd",
-        "epsEst": 0.1616,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": "±3.25%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "GME"
-      },
-      {
-        "symbol": "GMHS",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "GMHS"
-      },
-      {
-        "symbol": "KAVL",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "KAVL"
-      },
-      {
-        "symbol": "KOAN",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "KOAN"
-      },
-      {
-        "symbol": "LVRO",
-        "hour": "tbd",
-        "epsEst": 0.1779,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "LVRO"
-      },
-      {
-        "symbol": "MIND",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 9639000,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "MIND"
-      },
-      {
-        "symbol": "MTN",
-        "hour": "amc",
-        "epsEst": 9.1062,
-        "revenueEst": 1239579363,
-        "isSp500": false,
-        "impliedMove": "±9.39%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "MTN"
-      },
-      {
-        "symbol": "OCCI",
-        "hour": "tbd",
-        "epsEst": 0.306,
-        "revenueEst": 11383200,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "OCCI"
-      },
-      {
-        "symbol": "ODC",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "ODC"
-      },
-      {
-        "symbol": "PLAY",
-        "hour": "tbd",
-        "epsEst": 0.6335,
-        "revenueEst": 593294118,
-        "isSp500": false,
-        "impliedMove": "±20.47%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "PLAY"
-      },
-      {
-        "symbol": "SBOX",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "SBOX"
-      },
-      {
-        "symbol": "SKIL",
-        "hour": "tbd",
-        "epsEst": 0.051,
-        "revenueEst": 123501600,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "SKIL"
-      },
-      {
-        "symbol": "SRKE",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "SRKE"
-      },
-      {
-        "symbol": "SRKE",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "SRKE"
-      },
-      {
-        "symbol": "VFS",
-        "hour": "tbd",
-        "epsEst": -0.3131,
-        "revenueEst": 1035363625,
-        "isSp500": false,
-        "impliedMove": "±19.05%",
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "VFS"
-      },
-      {
-        "symbol": "WDH",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "WDH"
-      },
-      {
-        "symbol": "YQ",
-        "hour": "tbd",
-        "epsEst": 0,
-        "revenueEst": 0,
-        "isSp500": false,
-        "impliedMove": null,
-        "avgLast4EarningsMove": null,
-        "lastEarningsMove": null,
-        "companyName": "YQ"
+        "companyName": "ZDGE"
       }
     ]
   }

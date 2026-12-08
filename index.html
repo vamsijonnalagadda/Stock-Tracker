@@ -44,6 +44,8 @@
     .after-hours-badge { font-size: 0.95rem; color: #94a3b8; background: rgba(255,255,255,0.04); padding: 5px 12px; border-radius: 999px; display:inline-flex; align-items:center; gap:5px; border:1px solid rgba(255,255,255,0.07); }
     .after-hours-value.up { color: #34d399; font-weight:700; }
     .after-hours-value.down { color: #f87171; font-weight:700; }
+    .pattern-breakout { color: #34d399; }
+    .pattern-breakdown { color: #f87171; }
     .after-hours-value.flat { color: #94a3b8; font-weight:700; }
     .mkt-sep { color: #1e293b; font-size: 0.9rem; user-select: none; }
     /* ── Market group pill buttons ── */
@@ -712,49 +714,31 @@
       border-color: #38bdf8;
       color: #e0f2fe;
     }
-    .opportunities-grid {
-      width: 100%;
-      overflow-x: auto;
-      flex: 1 1 100%;
-    }
-    .opportunities-grid-rows {
-      max-height: 340px;
-      overflow-y: auto;
-      margin-top: 8px;
-      padding-right: 6px;
-      overscroll-behavior: contain;
-      -webkit-overflow-scrolling: touch;
-    }
-    .opportunities-grid-header,
-    .opportunities-grid-row {
-      display: grid;
-      grid-template-columns: 68px 92px 116px 60px minmax(220px, 2fr) minmax(240px, 3fr);
+    .opp-toolbar, .opp-sort, .opp-identity, .opp-metrics {
+      display: flex;
       gap: 8px;
       align-items: center;
-      padding: 4px 6px;
-      border-radius: 6px;
+      flex-wrap: wrap;
+    }
+    .opp-toolbar { justify-content: space-between; }
+    #scan-explorer { padding: 10px; border: 1px solid #334155; border-radius: 10px; }
+    #scan-explorer select { background: #0b1220; color: #e2e8f0; border: 1px solid #475569;
+      border-radius: 6px; padding: 4px; max-width: 100%; }
+    .opportunities-grid-rows { max-height: 420px; overflow-y: auto; overscroll-behavior: contain; }
+    .opportunities-grid-row {
+      display: grid;
+      grid-template-columns: minmax(110px, 0.8fr) minmax(170px, 1fr) minmax(200px, 2fr);
+      gap: 10px 16px;
+      align-items: center;
+      border-top: 1px solid #1e293b;
+      padding: 10px 4px;
       font-size: 0.78rem;
     }
-    .opportunities-grid-header {
-      color: #64748b;
-      font-size: 0.68rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 2px;
-      border-bottom: 1px solid #1e293b;
-      padding-bottom: 5px;
-    }
-    .opportunities-grid-row {
-      cursor: pointer;
-      border: 1px solid transparent;
-      transition: background .12s, border-color .12s;
-      margin-bottom: 1px;
-      min-height: 32px;
-    }
-    .opportunities-grid-row:hover {
-      background: rgba(56,189,248,0.07);
-      border-color: #22435f;
+    .opp-metrics { color: #93a9c6; }
+    .opp-metrics span { white-space: nowrap; }
+    .opp-metrics strong { color: #e2e8f0; }
+    @media (max-width: 680px) {
+      .opportunities-grid-row { grid-template-columns: 1fr; gap: 5px; }
     }
     .opp-action-pill {
       display: inline-flex;
@@ -781,8 +765,9 @@
     }
     .opp-reason { color: #dbeafe; font-weight: 700; }
     .opp-details { color: #93a9c6; font-size: 0.73rem; line-height: 1.35; }
-    .opp-meta { color: #93a9c6; font-weight: 700; }
-    .opp-symbol { color: #dbeafe; font-weight: 800; }
+    .opp-action-pill.no-setup { color: #cbd5e1; border-color: #334155; }
+    .opp-action-pill.watch { color: #fde68a; background: rgba(245,158,11,0.12); border-color: #a16207; }
+    .opp-symbol { color: #dbeafe; font-weight: 800; border: 0; background: none; padding: 2px; cursor: pointer; text-decoration: underline; }
 
     @keyframes headline-scroll {
       from { transform: translateX(0); }
@@ -894,11 +879,17 @@
   let _activeOptionsSortKey = 'optionVolume';
   let _activeOptionsSortDir = 'desc';
   let _activeOptionsUnavailable = false;
-  let _opportunitiesTab = 'stocks';
+  let _opportunitiesTab = 'market-scan';
   let _opportunitiesByTab = { stocks: [], etfs: [], sectors: [] };
   let _opportunitiesUpdatedAt = { stocks: 0, etfs: 0, sectors: 0 };
-  let _opportunitiesSortKey = 'action';
+  const _opportunitiesLoading = new Set();
+  const _opportunitiesErrors = {};
+  const _opportunitiesCoverage = {};
+  const _opportunitiesScreened = {};
+  let _opportunitiesSortKey = '';
   let _opportunitiesSortDir = 'asc';
+  let _marketScanReport = null;
+  let _marketScanError = '';
 
   function setLoading(s) {
     inFlight = s;
@@ -1485,126 +1476,401 @@
         const wasOpen = _insightsStripMode === 'opportunities';
         setInsightsStripMode('opportunities');
         if (wasOpen || _insightsStripMode !== 'opportunities') return;
-        if (!Array.isArray(_opportunitiesByTab[_opportunitiesTab]) || _opportunitiesByTab[_opportunitiesTab].length === 0) {
-          const container = document.getElementById('insightsStripContent');
-          if (container) container.innerHTML = '<span class="dimtext">Loading opportunities…</span>';
+        if (_opportunitiesTab === 'market-scan') {
+          await loadMarketScan();
+          if (_insightsStripMode === 'opportunities') renderInsightsStripContent();
+          return;
+        }
+        if (Date.now() - _opportunitiesUpdatedAt[_opportunitiesTab] > 5 * 60 * 1000) {
           await loadOpportunities(_opportunitiesTab);
         }
       };
     }
   }
 
+  function trendSummaryHtml(trends) {
+    function format(trend) {
+      if (!trend || !Number.isFinite(trend.changePercent)) return 'N/A';
+      return escapeHtml(trend.direction + ' ' + (trend.changePercent > 0 ? '+' : '') + trend.changePercent
+        + '% (' + trend.startDate + ' to ' + trend.endDate + ')');
+    }
+    return '<div class="dimtext">1-month price trend: ' + format(trends?.month)
+      + ' · 1-year price trend: ' + format(trends?.year) + '</div>';
+  }
+
+  function patternFormationSummary(pattern) {
+    const start = Date.parse(pattern.startDate);
+    const end = Date.parse(pattern.endDate);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return '';
+
+    const days = Math.round((end - start) / 86400000);
+    const unit = days >= 365 ? 'year' : days >= 31 ? 'month' : 'day';
+    const length = unit === 'year' ? Math.round(days / 36.525) / 10
+      : unit === 'month' ? Math.round(days / 3.044) / 10 : days;
+    const duration = (unit === 'day' ? '' : 'about ') + length + ' ' + unit + (length === 1 ? '' : 's');
+    return ' · Formed on ' + pattern.endDate + ' · ' + duration;
+  }
+
+  function patternFormationHtml(pattern) {
+    if (!pattern.startDate || !pattern.endDate) return '';
+    return '<div class="dimtext">Formed ' + escapeHtml(pattern.startDate + ' to ' + pattern.endDate) + '</div>';
+  }
+
+  function patternExplanationHtml(pattern) {
+    const swing = { 'Double top': 'peak', 'Double bottom': 'low' }[pattern.pattern];
+    const dateLabel = (value) => {
+      const date = new Date(value);
+      return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(date);
+    };
+    if (!swing || !pattern.startDate || !pattern.endDate || !Number.isFinite(pattern.trigger)) {
+      return '<div>' + escapeHtml(pattern.reason) + '</div>';
+    }
+    const formation = 'On ' + dateLabel(pattern.endDate) + ', the second ' + swing
+      + ' came close to the ' + dateLabel(pattern.startDate) + ' ' + swing + '.';
+    const neckline = '$' + pattern.trigger.toFixed(2) + ' neckline';
+    const side = swing === 'peak' ? 'below ' : 'above ';
+    const confirmation = pattern.confirmationDate
+      ? 'Confirmed on ' + dateLabel(pattern.confirmationDate) + ' with a close ' + side + 'the ' + neckline + '.'
+      : 'Awaiting a close ' + side + 'the ' + neckline + '.';
+    return '<div>' + escapeHtml(formation + ' ' + confirmation) + '</div>';
+  }
+
+  function breakoutLabelHtml(pattern) {
+    if (!pattern.confirmationDate) return '';
+    if (pattern.direction === 'bullish') return ' · <strong class="pattern-breakout">Breakout</strong>';
+    if (pattern.direction === 'bearish') return ' · <strong class="pattern-breakdown">Breakdown</strong>';
+    return '';
+  }
+
+  function patternLevelHtml(pattern) {
+    const level = pattern.levelContext;
+    if (!level) return '';
+    const source = level.source === 'Repeated swing' ? 'prior repeated swings' : level.levelDate + ' swing';
+    const check = level.touchedOn ? 'Reached on ' + level.touchedOn : 'Within 1% at the latest close';
+    const signal = level.type === 'support' ? 'Breakdown' : 'Breakout';
+    const testing = Math.abs(level.close / level.price - 1) <= 0.01;
+    const headline = signal + (testing ? ', but testing key ' : ' reached key ')
+      + level.type + ' at $' + level.price.toFixed(2);
+    return '<div class="scan-level" style="margin:6px 0;padding:6px 8px;border-left:2px solid #fbbf24;background:#172033">'
+      + '<strong>' + escapeHtml(headline) + '</strong>'
+      + '<div class="dimtext">' + escapeHtml(source + ' · ' + check + ' · '
+        + level.closeDate + ' close $' + level.close.toFixed(2) + ' (' + level.closeSide + ' the level)')
+      + '</div></div>';
+  }
+
+  const scanFilters = { pattern: '', timeframe: '', status: '', duration: '' };
+  let scanPage = 1;
+  let scanExploring = false;
+
+  function scanChartHtml(item) {
+    return '<details class="scan-chart" data-scan-chart="' + escapeHtml(JSON.stringify({
+      symbol: item.symbol, pattern: item.pattern, start: item.startDate, end: item.endDate, confirmation: item.confirmationDate,
+      trigger: item.trigger, invalidation: item.invalidation, timeframe: item.timeframe, asOf: _marketScanReport.asOf
+    })) + '"><summary>View pattern chart</summary><div class="scan-chart-content"></div></details>';
+  }
+
+  function drawPatternSwings(width, setup, pivots, confirmation) {
+    const chart = document.createElement('canvas');
+    chart.width = width;
+    chart.height = 200;
+    chart.style.cssText = 'display:block;width:100%;height:auto;background:#0b1220;border-radius:8px';
+    chart.setAttribute('role', 'img');
+    chart.setAttribute('aria-label', setup.pattern + '. Key swings in order. Dates and prices are listed below.');
+    const ctx = chart.getContext('2d');
+    const points = confirmation ? [...pivots, confirmation] : pivots;
+    const low = Math.min(setup.trigger, ...points.map((point) => point.price));
+    const high = Math.max(setup.trigger, ...points.map((point) => point.price));
+    const x = (i) => 26 + i * (width - 52) / Math.max(1, points.length - 1);
+    const y = (price) => 164 - (price - low) * 116 / (high - low || 1);
+    const line = (x1, y1, x2, y2, color, dashed = false) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = dashed ? 1.5 : 3;
+      ctx.setLineDash(dashed ? [5, 4] : []);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    };
+    line(15, y(setup.trigger), width - 15, y(setup.trigger), '#fbbf24', true);
+    points.forEach((point, i) => {
+      if (i) line(x(i - 1), y(points[i - 1].price), x(i), y(point.price),
+        point === confirmation ? '#fbbf24' : '#c4b5fd', point === confirmation);
+    });
+    ctx.font = 'bold 13px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    points.forEach((point, i) => {
+      ctx.fillStyle = point === confirmation ? '#fbbf24' : '#c4b5fd';
+      ctx.beginPath();
+      ctx.arc(x(i), y(point.price), 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0b1220';
+      ctx.fillText(String(i + 1), x(i), y(point.price));
+    });
+    return chart;
+  }
+
+  async function showScanChart(details) {
+    if (!details.open || details.dataset.loaded) return;
+    details.dataset.loaded = 'true';
+    const setup = JSON.parse(details.dataset.scanChart);
+    const container = details.querySelector('.scan-chart-content');
+    container.textContent = 'Loading chart…';
+    try {
+      const query = new URLSearchParams({ ...setup, confirmation: setup.confirmation || '' });
+      const response = await fetch('/api/market-scan/history/' + encodeURIComponent(setup.symbol) + '?' + query);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'History unavailable');
+      const { bars, pivots } = data;
+      const startIndex = bars.findIndex((bar) => bar.date === setup.start);
+      if (startIndex < 0) throw new Error('Formation history unavailable');
+      const price = bars.slice(Math.max(0, startIndex - 8)).filter((bar) => bar.date <= setup.asOf);
+      if (!price.some((bar) => bar.date === setup.end)) throw new Error('Formation history unavailable');
+      const canvas = document.createElement('canvas');
+      const chartWidth = Math.max(240, Math.min(960, container.clientWidth));
+      canvas.width = chartWidth;
+      canvas.height = 300;
+      canvas.style.cssText = 'display:block;width:100%;height:auto;background:#0b1220;border-radius:8px';
+      canvas.setAttribute('role', 'img');
+      canvas.setAttribute('aria-label', setup.symbol + ' ' + setup.timeframe + ' prices from ' + price[0].date + ' through ' + price.at(-1).date);
+      const ctx = canvas.getContext('2d');
+      const min = Math.min(setup.trigger, setup.invalidation, ...price.map((bar) => bar.low));
+      const max = Math.max(setup.trigger, setup.invalidation, ...price.map((bar) => bar.high));
+      const span = max - min || 1;
+      const left = 66, right = chartWidth - 18, top = 22, bottom = 255;
+      const x = (index) => left + index / Math.max(1, price.length - 1) * (right - left);
+      const y = (value) => bottom - (value - min) / span * (bottom - top);
+      const markLine = (x1, y1, x2, y2, color) => {
+        ctx.strokeStyle = color;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      };
+      ctx.font = '14px system-ui';
+      ctx.fillStyle = '#cbd5e1';
+      for (let tick = 0; tick <= 4; tick++) {
+        const value = min + span * tick / 4;
+        markLine(left, y(value), right, y(value), '#26354d');
+        ctx.fillText('$' + value.toFixed(2), 3, y(value) + 4);
+      }
+      ctx.setLineDash([5, 4]);
+      markLine(left, y(setup.trigger), right, y(setup.trigger), '#fbbf24');
+      markLine(left, y(setup.invalidation), right, y(setup.invalidation), '#f87171');
+      ctx.setLineDash([]);
+      const candleWidth = Math.max(1, Math.min(8, (right - left) / price.length * 0.7));
+      price.forEach((bar, index) => {
+        const color = bar.close >= bar.open ? '#34d399' : '#fb7185';
+        markLine(x(index), y(bar.low), x(index), y(bar.high), color);
+        ctx.fillStyle = color;
+        ctx.fillRect(x(index) - candleWidth / 2, Math.min(y(bar.open), y(bar.close)),
+          candleWidth, Math.max(1, Math.abs(y(bar.close) - y(bar.open))));
+      });
+      const marks = pivots.slice();
+      const confirmation = price.find((bar) => bar.date === setup.confirmation);
+      if (confirmation) marks.push({ date: confirmation.date, price: confirmation.close, label: 'Confirmation close' });
+      let previousPivot = null;
+      ctx.lineWidth = 2;
+      marks.forEach((mark, index) => {
+        const point = price.findIndex((bar) => bar.date === mark.date);
+        if (point < 0) return;
+        const px = x(point);
+        const py = y(mark.price);
+        if (index < pivots.length && previousPivot) markLine(previousPivot.x, previousPivot.y, px, py, '#c4b5fd');
+        previousPivot = { x: px, y: py };
+        ctx.fillStyle = index < pivots.length ? '#c4b5fd' : '#fbbf24';
+        ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillText(String(index + 1), Math.min(right - 10, px + 5), Math.max(15, py - 8));
+      });
+      const legend = document.createElement('p');
+      legend.className = 'dimtext';
+      legend.textContent = (setup.timeframe === 'weekly' ? 'Weekly candles (dates mark week end)' : 'Daily candles')
+        + ' · Trigger $' + setup.trigger.toFixed(2) + ' (yellow) · Invalidation $' + setup.invalidation.toFixed(2) + ' (red)';
+      const key = document.createElement('ol');
+      key.className = 'dimtext';
+      for (const mark of marks) {
+        const item = document.createElement('li');
+        const name = document.createElement('strong');
+        name.textContent = mark.label;
+        item.append(name, ' · ' + mark.date + ' · $' + mark.price.toFixed(2));
+        key.append(item);
+      }
+      const shapeNote = document.createElement('p');
+      shapeNote.className = 'dimtext';
+      shapeNote.textContent = 'Key swings in order, evenly spaced. Dashed level: $' + setup.trigger.toFixed(2) + ' trigger.';
+      const priceDetails = document.createElement('details');
+      const priceSummary = document.createElement('summary');
+      priceSummary.textContent = setup.timeframe === 'weekly' ? 'Show weekly price candles' : 'Show daily price candles';
+      priceDetails.append(priceSummary, canvas, legend);
+      const diagram = drawPatternSwings(chartWidth, setup, pivots, marks.length > pivots.length ? marks.at(-1) : null);
+      container.replaceChildren(diagram, shapeNote, key, priceDetails);
+    } catch (error) {
+      delete details.dataset.loaded;
+      container.textContent = error.message || 'Chart unavailable for this saved setup.';
+    }
+  }
+
+  function scanExplorerHtml(setups, renderSetups) {
+    if (!Array.isArray(setups)) return '<p class="dimtext">Full-result filters will be available after the next scan.</p>';
+    const days = (item) => (Date.parse(item.endDate) - Date.parse(item.startDate)) / 86400000;
+    const filtered = setups.filter((item) =>
+      (!scanFilters.pattern || item.pattern === scanFilters.pattern)
+      && (!scanFilters.timeframe || item.timeframe === scanFilters.timeframe)
+      && (!scanFilters.status || (item.confirmationDate ? 'confirmed' : 'waiting') === scanFilters.status)
+      && (!scanFilters.duration || days(item) >= Number(scanFilters.duration)));
+    const select = (key, label, options) => '<label>' + label + ' <select data-scan-filter="' + key + '">'
+      + options.map(([value, text]) => '<option value="' + escapeHtml(value) + '"'
+        + (scanFilters[key] === value ? ' selected' : '') + '>' + escapeHtml(text) + '</option>').join('') + '</select></label>';
+    const pageSize = 20;
+    const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    scanPage = Math.min(scanPage, pages);
+    const start = (scanPage - 1) * pageSize;
+    return '<section id="scan-explorer"><div class="panel-label">Explore all setups</div><div class="opp-toolbar">'
+      + select('pattern', 'Pattern', [['', 'All patterns'], ...[...new Set(setups.map((item) => item.pattern))].sort().map((value) => [value, value])])
+      + select('timeframe', 'Candles', [['', 'All'], ['daily', 'Daily'], ['weekly', 'Weekly']])
+      + select('status', 'Status', [['', 'All'], ['confirmed', 'Confirmed'], ['waiting', 'Waiting']])
+      + select('duration', 'Formation', [['', 'Any length'], ['30', '30+ days'], ['90', '90+ days'], ['365', '1+ year']])
+      + '<button type="button" class="opportunities-subtab" data-scan-explore>'
+      + (scanExploring ? 'Back to top setups' : 'Show all setups') + '</button></div>'
+      + (scanExploring ? '<p class="dimtext" role="status">' + filtered.length + ' matching setups</p>'
+        + renderSetups(filtered.slice(start, start + pageSize), false) : '')
+      + (scanExploring && pages > 1 ? '<div class="opp-toolbar"><button type="button" data-scan-page="-1"'
+        + (scanPage === 1 ? ' disabled' : '') + '>Previous</button><span>Page ' + scanPage + ' of ' + pages
+        + '</span><button type="button" data-scan-page="1"' + (scanPage === pages ? ' disabled' : '')
+        + '>Next</button></div>' : '') + '</section>';
+  }
+
   function opportunitiesStripHtml(activeTab, rows) {
     const tabs = [
-      { id: 'stocks', label: 'Stocks' },
-      { id: 'etfs', label: 'ETFs' },
+      { id: 'market-scan', label: 'Market Scan' },
       { id: 'sectors', label: 'Sectors' }
     ];
 
     const tabHtml = tabs.map((t) => {
       const cls = `opportunities-subtab${t.id === activeTab ? ' active' : ''}`;
-      return `<button type="button" class="${cls}" data-opptab="${escapeHtml(t.id)}">${escapeHtml(t.label)}</button>`;
+      return `<button type="button" class="${cls}" data-opptab="${escapeHtml(t.id)}" aria-pressed="${t.id === activeTab}">${escapeHtml(t.label)}</button>`;
     }).join('');
 
-    const rowVal = (row, key) => {
-      if (key === 'action') return String(row?.action || '');
-      if (key === 'ticker') return String(row?.ticker || '');
-      if (key === 'price') {
-        const n = Number(row?.currentPrice);
-        return Number.isFinite(n) ? n : null;
+    if (activeTab === 'market-scan') {
+      if (!_marketScanReport) {
+        return '<div class="opportunities-wrap"><div class="opportunities-subtabs">' + tabHtml
+          + '</div><span class="dimtext">' + escapeHtml(_marketScanError || 'Loading market scan…') + '</span></div>';
       }
-      if (key === 'ivRank') {
-        const n = Number(row?.ivRank);
-        return Number.isFinite(n) ? n : null;
-      }
-      if (key === 'rsi') {
-        const n = Number(row?.rsi);
-        return Number.isFinite(n) ? n : null;
-      }
-      return null;
-    };
-
-    const compareValues = (a, b) => {
-      if (a == null && b == null) return 0;
-      if (a == null) return 1;
-      if (b == null) return -1;
-      if (typeof a === 'string' || typeof b === 'string') return String(a || '').localeCompare(String(b || ''));
-      return a - b;
-    };
-
-    const sorted = (Array.isArray(rows) ? rows.slice() : []).sort((a, b) => {
-      let av = rowVal(a, _opportunitiesSortKey);
-      let bv = rowVal(b, _opportunitiesSortKey);
-
-      if (_opportunitiesSortKey === 'action') {
-        const rank = (v) => {
-          const x = String(v || '');
-          if (x === 'Buy') return 0;
-          if (x === 'Sell') return 1;
-          return 2;
-        };
-        av = rank(av);
-        bv = rank(bv);
-      }
-
-      let cmp = compareValues(av, bv);
-      if (cmp === 0) cmp = String(a?.ticker || '').localeCompare(String(b?.ticker || ''));
-      return _opportunitiesSortDir === 'asc' ? cmp : -cmp;
-    });
-
-    if (sorted.length === 0) {
-      return `<div class="opportunities-wrap"><div class="opportunities-subtabs">${tabHtml}</div><span class="dimtext">No buy/sell opportunities detected for ${escapeHtml(activeTab)} right now.</span></div>`;
+      const report = _marketScanReport;
+      const hasFreshnessWindow = Array.isArray(report.confirmationSessions) && report.confirmationSessions.length === 4;
+      const renderSetups = (setups, includeAi) => setups.map((item) => {
+        const status = item.status === 'waiting' ? 'Waiting for confirmation'
+          : item.status === 'bullish' ? 'Bullish' : 'Bearish';
+        return '<div data-opp-symbol="' + escapeHtml(item.symbol) + '" style="padding:8px 0;border-top:1px solid #334155;cursor:pointer">'
+          + '<strong>' + escapeHtml(item.symbol + ' · ' + status + ' · ' + item.pattern + patternFormationSummary(item)) + '</strong>'
+          + breakoutLabelHtml(item)
+          + patternFormationHtml(item)
+          + patternExplanationHtml(item)
+          + patternLevelHtml(item)
+          + (includeAi && report.ai?.commentary?.[item.symbol] ? '<div class="dimtext">AI focus: ' + escapeHtml(report.ai.commentary[item.symbol]) + '</div>' : '')
+          + '<div class="dimtext">Trigger ' + escapeHtml(item.trigger) + ' · Invalidation ' + escapeHtml(item.invalidation)
+          + ' · Pattern score ' + escapeHtml(item.score) + '/100</div>'
+          + (item.scoreBreakdown ? '<div class="dimtext">Pattern +' + escapeHtml(item.scoreBreakdown.pattern)
+            + ' · Confirmation +' + escapeHtml(item.scoreBreakdown.confirmation)
+            + ' · Trend +' + escapeHtml(item.scoreBreakdown.trend)
+            + ' · Volume +' + escapeHtml(item.scoreBreakdown.volume)
+            + ' · Recency +' + escapeHtml(item.scoreBreakdown.recency) + '</div>' : '')
+          + (item.ranking ? '<div class="dimtext">Rank score ' + escapeHtml(item.ranking.score)
+            + '/120 · Avg daily trading value $' + escapeHtml(fM(item.ranking.averageDollarVolume20))
+            + ' (+' + escapeHtml(item.ranking.volumePoints) + ') · Market cap '
+            + (item.ranking.marketCap == null ? 'unavailable' : '$' + escapeHtml(fM(item.ranking.marketCap))
+              + ' (+' + escapeHtml(item.ranking.marketCapPoints) + ')') + '</div>' : '')
+          + (item.indicators ? '<div class="dimtext">RSI ' + escapeHtml(String(item.indicators?.rsi14 ?? 'N/A')) + ' · SMA50 '
+          + escapeHtml(String(item.indicators?.sma50 ?? 'N/A')) + ' · SMA200 ' + escapeHtml(String(item.indicators?.sma200 ?? 'N/A'))
+          + ' · Volume ratio ' + escapeHtml(String(item.indicators?.volumeRatio20 ?? 'N/A')) + ' · 20-day vs SPY '
+          + escapeHtml(item.relativeStrength20 == null ? 'N/A' : item.relativeStrength20 + '%') + '</div>' : '')
+          + (item.rankScore != null ? '<div class="dimtext">Rank score ' + escapeHtml(item.rankScore) + '/120</div>' : '')
+          + (item.trends ? trendSummaryHtml(item.trends) : '')
+          + scanChartHtml(item) + '</div>';
+      }).join('');
+      const items = hasFreshnessWindow ? renderSetups(report.items || [], true) : '';
+      const weeklyItems = Array.isArray(report.weeklyItems) ? report.weeklyItems : null;
+      const weeklySection = hasFreshnessWindow
+        ? '<details style="margin:10px 0"><summary>Weekly setups'
+          + (weeklyItems ? ' (' + weeklyItems.length + ')' : '') + '</summary>'
+          + (weeklyItems ? renderSetups(weeklyItems, false) || '<p class="dimtext">No qualifying weekly setups.</p>'
+            : '<p class="dimtext">Weekly results will appear after the next scan.</p>') + '</details>'
+        : '';
+      return '<div class="opportunities-wrap"><div class="opportunities-subtabs">' + tabHtml + '</div>'
+        + (_marketScanError ? '<p class="dimtext">Showing last loaded report. ' + escapeHtml(_marketScanError) + '</p>' : '')
+        + '<p class="dimtext">As of ' + escapeHtml(report.asOf) + ' · Generated ' + escapeHtml(report.generatedAt)
+        + (Date.now() - Date.parse(report.generatedAt) > 4 * 86400000 ? ' · Report may be stale' : '')
+        + ' · Coverage ' + escapeHtml(report.coverage.processed) + '/' + escapeHtml(report.universe.count)
+        + ' · Failed ' + escapeHtml(String(report.coverage.failed)) + ' · AI ' + escapeHtml(report.ai?.status || 'unknown')
+        + ' · Email ' + escapeHtml(report.email?.status || 'unknown')
+        + (report.latestAttempt ? ' · Latest scheduled attempt: ' + escapeHtml(report.latestAttempt.status) : '')
+        + (hasFreshnessWindow ? ' · <a href="/api/market-scan.pdf">Download PDF</a>' : '')
+        + '</p>'
+        + (hasFreshnessWindow
+          ? '<p class="dimtext">Confirmations from the latest four trading sessions; waiting setups included.</p>'
+          : '<p class="dimtext">This older report predates the four-session confirmation filter. Run a new scan to see results.</p>')
+        + (report.ranking?.marketCapStatus === 'partial'
+          ? '<p class="dimtext">Market cap unavailable for some candidates; those candidates received no market-cap boost.</p>' : '')
+        + (!report.ranking ? '<p class="dimtext">This older report does not include volume and market-cap ranking.</p>' : '')
+        + (hasFreshnessWindow ? scanExplorerHtml(report.setups, renderSetups) : '')
+        + (scanExploring ? '' : weeklySection + '<div class="panel-label">Top overall setups</div>'
+          + (items || '<p class="dimtext">No qualifying patterns found.</p>'))
+        + (report.coverage.failures?.length ? '<details class="dimtext"><summary>Failed symbols</summary>'
+          + report.coverage.failures.map((entry) => '<div>' + escapeHtml(entry.symbol + ': ' + entry.reason) + '</div>').join('')
+          + '</details>' : '')
+        + '<p class="dimtext">QQQ holdings as of ' + escapeHtml(report.universe.qqqAsOf) + '. '
+        + escapeHtml(report.universe.note) + ' Patterns are approximate, not investment advice.</p></div>';
     }
 
-    const sortArrow = (key) => {
-      if (_opportunitiesSortKey !== key) return '';
-      return _opportunitiesSortDir === 'asc' ? ' ▲' : ' ▼';
-    };
+    const sortFields = { ticker: 'ticker', price: 'currentPrice', rsi: 'rsi', iv: 'impliedVolatilityPct' };
+    const signalCount = rows.length;
+    const screened = _opportunitiesScreened[activeTab] || [];
+    const sorted = (signalCount ? rows : screened).slice();
+    const field = sortFields[_opportunitiesSortKey];
+    if (field) sorted.sort((a, b) => {
+      const av = a[field];
+      const bv = b[field];
+      if (av == null || bv == null) return Number(av == null) - Number(bv == null);
+      const comparison = typeof av === 'string' ? av.localeCompare(bv) : av - bv;
+      return (_opportunitiesSortDir === 'asc' ? comparison : -comparison) || a.ticker.localeCompare(b.ticker);
+    });
+
+    const count = sorted.length;
+    const loading = _opportunitiesLoading.has(activeTab);
+    const error = _opportunitiesErrors[activeTab];
+    const updatedAt = _opportunitiesUpdatedAt[activeTab];
+    const time = updatedAt ? new Date(updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+    const coverage = _opportunitiesCoverage[activeTab];
+    const checked = coverage ? ' · Checked ' + coverage.evaluated + '/' + coverage.universe + ' symbols' : '';
+    const status = loading ? (count ? 'Refreshing…' : 'Checking signals…')
+      : error ? (count ? 'Refresh failed. Showing saved results.' : error)
+      : signalCount ? signalCount + (signalCount === 1 ? ' signal' : ' signals') + checked + ' · Updated ' + time
+      : updatedAt ? 'No symbols met the signal rules' + checked + '.' : 'Checking signals…';
     const sortBtn = (key, label) => {
-      const active = _opportunitiesSortKey === key ? ' active' : '';
-      return `<button type="button" class="active-sort-btn${active}" data-oppsort="${key}">${label}${sortArrow(key)}</button>`;
+      const selected = _opportunitiesSortKey === key;
+      const arrow = selected ? (_opportunitiesSortDir === 'asc' ? ' ▲' : ' ▼') : '';
+      return '<button type="button" class="active-sort-btn' + (selected ? ' active' : '')
+        + '" data-oppsort="' + key + '" aria-pressed="' + selected + '">' + label + arrow + '</button>';
     };
-
-    const header = '<div class="opportunities-grid-header">'
-      + `<span>${sortBtn('action', 'Action')}</span>`
-      + `<span>${sortBtn('ticker', 'Ticker')}</span>`
-      + `<span>${sortBtn('ivRank', 'Price / IVR')}</span>`
-      + `<span>${sortBtn('rsi', 'RSI')}</span>`
-      + '<span>Reason</span>'
-      + '<span>Details</span>'
-      + '</div>';
-
-    const rowsHtml = sorted.map((r) => {
-      const action = String(r?.action || 'Hold');
-      const actionCls = action.toLowerCase() === 'buy' ? 'buy' : 'sell';
-      const price = Number.isFinite(Number(r?.currentPrice)) ? Number(r.currentPrice).toFixed(2) : 'N/A';
-      const iv = Number.isFinite(Number(r?.ivRank)) ? `${Number(r.ivRank).toFixed(1)}%` : 'N/A';
-      const ivAbs = Number.isFinite(Number(r?.impliedVolatilityPct)) ? `${Number(r.impliedVolatilityPct).toFixed(1)}%` : 'N/A';
-      const rsi = Number.isFinite(Number(r?.rsi)) ? Number(r.rsi).toFixed(1) : 'N/A';
-      const symbol = String(r?.ticker || '').toUpperCase();
-      const reason = String(r?.primaryReason || '');
-      const details = String(r?.technicalDetails || '');
-
-      return '<div class="opportunities-grid-row" data-opp-symbol="'+escapeHtml(symbol)+'">'
-        + '<span><span class="opp-action-pill '+actionCls+'">'+escapeHtml(action)+'</span></span>'
-        + '<span class="opp-symbol">'+escapeHtml(symbol || 'N/A')+'</span>'
-        + '<span class="opp-meta">$'+escapeHtml(price)+' · IVR '+escapeHtml(iv)+' · IV '+escapeHtml(ivAbs)+'</span>'
-        + '<span class="opp-meta">'+escapeHtml(rsi)+'</span>'
-        + '<span class="opp-reason">'+escapeHtml(reason)+'</span>'
-        + '<span class="opp-details">'+escapeHtml(details)+'</span>'
+    const signals = sorted.map((row) => {
+      const cls = row.action === 'Buy' ? 'buy' : row.action === 'Sell' ? 'sell' : row.action === 'Watch' ? 'watch' : 'no-setup';
+      const price = Number.isFinite(row.currentPrice) ? '$' + row.currentPrice.toFixed(2) : '—';
+      const rsi = Number.isFinite(row.rsi) ? row.rsi.toFixed(1) : '—';
+      const iv = Number.isFinite(row.impliedVolatilityPct) ? row.impliedVolatilityPct.toFixed(1) + '%' : '—';
+      return '<div class="opportunities-grid-row">'
+        + '<div class="opp-identity"><button type="button" class="opp-symbol" data-opp-symbol="' + escapeHtml(row.ticker)
+        + '" aria-label="Open ' + escapeHtml(row.ticker) + '">' + escapeHtml(row.ticker) + '</button>'
+        + '<span class="opp-action-pill ' + cls + '">' + escapeHtml(row.action) + '</span></div>'
+        + '<div class="opp-metrics"><span>Price <strong>' + price + '</strong></span>'
+        + '<span>RSI <strong>' + rsi + '</strong></span><span>ATM IV <strong>' + iv + '</strong></span></div>'
+        + '<div><div class="opp-reason">' + escapeHtml(row.primaryReason) + '</div>'
+        + '<div class="opp-details">' + escapeHtml(row.technicalDetails) + '</div></div>'
         + '</div>';
     }).join('');
-
-    const visibleRows = 10;
-    const rowHeightPx = 34;
-    const rowsContainerStyle = sorted.length > visibleRows
-      ? ` style="max-height:${visibleRows * rowHeightPx}px"`
-      : '';
-
-    return '<div class="opportunities-wrap">'
-      + '<div class="opportunities-subtabs">'+tabHtml+'</div>'
-      + '<div class="opportunities-grid">'+header+'<div class="opportunities-grid-rows"'+rowsContainerStyle+'>'+rowsHtml+'</div></div>'
-      + '</div>';
+    return '<div class="opportunities-wrap"><div class="opportunities-subtabs">' + tabHtml + '</div>'
+      + '<div class="opp-toolbar"><span class="dimtext" role="status">' + escapeHtml(status) + '</span>'
+      + (count ? '<div class="opp-sort"><span class="dimtext">Sort by</span> ' + sortBtn('ticker', 'Ticker') + ' '
+        + sortBtn('price', 'Price') + ' ' + sortBtn('rsi', 'RSI') + ' ' + sortBtn('iv', 'ATM IV') + '</div>' : '')
+      + '</div>'
+      + (!signalCount && count ? '<div class="panel-label">Screened symbols</div>' : '')
+      + (count ? '<div class="opportunities-grid-rows">' + signals + '</div>' : '') + '</div>';
   }
 
   function wireOpportunitiesButtons() {
@@ -1614,11 +1880,42 @@
         const next = btn.getAttribute('data-opptab');
         if (!next) return;
         _opportunitiesTab = next;
-        if (!Array.isArray(_opportunitiesByTab[next]) || _opportunitiesByTab[next].length === 0) {
+        renderInsightsStripContent();
+        if (next === 'market-scan') {
+          await loadMarketScan();
+          if (_insightsStripMode === 'opportunities' && _opportunitiesTab === next) renderInsightsStripContent();
+        } else if (_opportunitiesErrors[next] || Date.now() - _opportunitiesUpdatedAt[next] > 5 * 60 * 1000) {
           await loadOpportunities(next);
         }
-        renderInsightsStripContent();
       };
+    });
+
+    const explore = document.querySelector('[data-scan-explore]');
+    if (explore) explore.onclick = () => {
+      scanExploring = !scanExploring;
+      renderInsightsStripContent();
+      document.querySelector('[data-scan-explore]')?.focus();
+    };
+    document.querySelectorAll('[data-scan-filter]').forEach((control) => {
+      control.onchange = () => {
+        const key = control.dataset.scanFilter;
+        scanFilters[key] = control.value;
+        scanExploring = true;
+        scanPage = 1;
+        renderInsightsStripContent();
+        document.querySelector('[data-scan-filter="' + key + '"]')?.focus();
+      };
+    });
+    document.querySelectorAll('[data-scan-page]').forEach((button) => {
+      button.onclick = () => {
+        scanPage += Number(button.dataset.scanPage);
+        renderInsightsStripContent();
+        document.querySelector('[data-scan-filter]')?.scrollIntoView({ block: 'nearest' });
+      };
+    });
+    document.querySelectorAll('[data-scan-chart]').forEach((details) => {
+      details.onclick = (event) => event.stopPropagation();
+      details.ontoggle = () => showScanChart(details);
     });
 
     document.querySelectorAll('[data-opp-symbol]').forEach((row) => {
@@ -1647,22 +1944,42 @@
     });
   }
 
+  async function loadMarketScan() {
+    try {
+      const response = await fetch('/api/market-scan');
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to load market scan');
+      _marketScanReport = data;
+      _marketScanError = '';
+    } catch (error) {
+      _marketScanError = error.message || 'Unable to load market scan';
+    }
+  }
+
   async function loadOpportunities(tab = 'stocks') {
     const normalized = ['stocks', 'etfs', 'sectors'].includes(String(tab || '').toLowerCase())
       ? String(tab).toLowerCase()
       : 'stocks';
+    if (_opportunitiesLoading.has(normalized)) return;
+    const renderCurrentTab = () => {
+      if (_insightsStripMode === 'opportunities' && _opportunitiesTab === normalized) renderInsightsStripContent();
+    };
+    _opportunitiesLoading.add(normalized);
+    renderCurrentTab();
     try {
       const res = await fetch('/api/opportunities?assetType=' + encodeURIComponent(normalized));
       const data = await res.json();
-      if (data && !data.error && Array.isArray(data.items)) {
-        _opportunitiesByTab[normalized] = data.items;
-        _opportunitiesUpdatedAt[normalized] = Number(data.updatedAt) || Date.now();
-        if (_insightsStripMode === 'opportunities' && _opportunitiesTab === normalized) {
-          renderInsightsStripContent();
-        }
-      }
+      if (!res.ok || !Array.isArray(data.items)) throw new Error('Unable to load signals. Select this tab to retry.');
+      _opportunitiesByTab[normalized] = data.items;
+      _opportunitiesScreened[normalized] = Array.isArray(data.screenedItems) ? data.screenedItems : [];
+      _opportunitiesUpdatedAt[normalized] = Number(data.updatedAt) || Date.now();
+      _opportunitiesCoverage[normalized] = data.coverage;
+      delete _opportunitiesErrors[normalized];
     } catch (_) {
-      // keep existing values if request fails
+      _opportunitiesErrors[normalized] = 'Unable to load signals. Select this tab to retry.';
+    } finally {
+      _opportunitiesLoading.delete(normalized);
+      renderCurrentTab();
     }
   }
 
@@ -2064,9 +2381,7 @@
     const ladder = report.gammaLadder || {};
     const flow = report.flowTells || {};
     const iv = report.ivContext || {};
-    const recs = Array.isArray(report.topTrades) && report.topTrades.length
-      ? report.topTrades
-      : (Array.isArray(report.recommendations) ? report.recommendations : []);
+    const recs = Array.isArray(report.topTrades) ? report.topTrades : [];
     const currentMode = ['conservative', 'balanced', 'aggressive'].includes(String(_recommendationRiskMode || '').toLowerCase())
       ? String(_recommendationRiskMode).toLowerCase()
       : (['conservative', 'balanced', 'aggressive'].includes(String(report?.riskMode || '').toLowerCase())
@@ -2114,55 +2429,44 @@
     if (currentTrack === 'investor' || String(report?.track || '').toUpperCase() === 'INVESTOR') {
       const metrics = report.metrics || {};
       const timeline = report.timeline || {};
-      const strategicDipValue = Number.isFinite(+metrics.strategicDipTarget) ? (+metrics.strategicDipTarget).toFixed(2) : null;
-      const strategicDipZone = strategicDipValue ? ('$' + strategicDipValue) : null;
-      const over = String(report.overallVerdict || '').toUpperCase();
-      const investorCls = over.includes('BUY')
-        ? 'color:#16a34a;font-weight:700'
-        : over.includes('SELL')
-          ? 'color:#dc2626;font-weight:700'
-          : 'color:#f59e0b;font-weight:700';
+      const guidance = report.portfolioGuidance || {};
+      const quoteLabel = (value) => Number.isFinite(value) ? '$' + value.toFixed(2) : 'Unavailable';
+      const verdictColor = (verdict) => ({
+        BUY: '#4ade80', SELL: '#f87171', 'LONG-TERM BUY BIAS': '#4ade80',
+        'DEFENSIVE (LONG-TERM RISK)': '#f87171'
+      })[String(verdict).replace(/^(SHORT|MEDIUM|LONG)-TERM: /, '')] || '#fbbf24';
+      const horizonLabels = { short: 'Short-term momentum', medium: 'Medium-term valuation', long: 'Long-term fundamentals' };
+      const selectedHorizon = currentHorizon === 'all' ? 'long' : currentHorizon;
+      const overall = report.overallVerdict || 'HOLD';
+
       return controlsHtml
-        + '<div class="panel-label" style="margin-bottom:6px">Macro Verdict</div>'
+        + '<section class="metric reason-metric" style="border:1px solid #334155;border-radius:12px;padding:14px">'
+        + '<div class="m-label">Final recommendation</div>'
+        + '<div class="m-value" style="color:' + verdictColor(overall) + '">' + escapeHtml(overall) + '</div>'
+        + '<p class="dimtext">' + escapeHtml(report.reason || 'Recommendation analysis is unavailable.') + '</p>'
+        + (report.stale ? '<p class="dimtext">Showing a cached recommendation. The latest refresh failed.</p>' : '')
         + '<div class="grid">'
-        + m(tl('Overall', 'Investor recommendation from horizon-specific valuation, technical, and structural logic.'), '<span style="'+investorCls+'">'+escapeHtml(report.overallVerdict || 'HOLD')+'</span>')
-        + '</div>'
-        + '<div class="metric reason-metric">'
-        + '<div class="m-label">'+tl('Reason', 'Natural-language investor guidance for current price context and horizon.')+'</div>'
-        + '<div class="m-value">'+formatRecommendationReason(report.reason || 'No investor reason available.', report.overallVerdict || 'HOLD')+'</div>'
-        + '</div>'
-        + '<div class="panel-label" style="margin-top:10px">Investor Scorecard</div>'
-        + '<div class="grid">'
-        + m('Spot Price', Number.isFinite(+metrics.spotPrice) ? '$'+(+metrics.spotPrice).toFixed(2) : 'N/A')
-        + m('Street Target', Number.isFinite(+metrics.targetPrice) ? '$'+(+metrics.targetPrice).toFixed(2) : 'N/A')
-        + m('Strategic Dip', strategicDipZone || 'N/A')
-        + m('P/E Ratio', Number.isFinite(+metrics.peRatio) ? (+metrics.peRatio).toFixed(2) : 'N/A')
-        + m('YoY Growth', Number.isFinite(+metrics.yoyRevenueGrowthPct) ? (+metrics.yoyRevenueGrowthPct).toFixed(1) + '%' : 'N/A')
-        + m('RSI (14)', Number.isFinite(+metrics.rsi14) ? (+metrics.rsi14).toFixed(1) : 'N/A')
-        + '</div>'
-        + '<div class="panel-label" style="margin-top:10px">Timeline Action Engine</div>'
-        + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:0.8rem">'
-        + '<thead><tr style="color:#64748b;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #334155">'
-        + '<th style="text-align:left;padding:4px 6px">Timeframe</th><th style="text-align:left;padding:4px 6px">Verdict</th><th style="text-align:left;padding:4px 6px">Allocation</th><th style="text-align:left;padding:4px 6px">Target Zone</th>'
-        + '</tr></thead><tbody>'
-        + ['short','medium','long'].map((k) => {
-          const row = timeline[k] || {};
-          const syncedTargetZone = (k === 'long' && strategicDipZone)
-            ? strategicDipZone
-            : String(row.targetZone || '—');
-          return '<tr style="border-bottom:1px solid #1e293b">'
-            + '<td style="padding:4px 6px">'+escapeHtml(k.charAt(0).toUpperCase() + k.slice(1))+'</td>'
-            + '<td style="padding:4px 6px">'+escapeHtml(String(row.verdict || 'HOLD'))+'</td>'
-            + '<td style="padding:4px 6px">'+escapeHtml(String(row.allocation || '—'))+'</td>'
-            + '<td style="padding:4px 6px">'+escapeHtml(syncedTargetZone)+'</td>'
-            + '</tr>';
+        + m('Quote used', quoteLabel(metrics.spotPrice))
+        + m('Analyst price target', quoteLabel(metrics.targetPrice))
+        + m('Current holders', escapeHtml(guidance.currentHolders || 'Unavailable'))
+        + m('Considering an entry', escapeHtml(guidance.sideLineCapital || 'Unavailable'))
+        + '</div></section>'
+        + '<div class="panel-label" style="margin-top:14px">Analysis by timeframe</div>'
+        + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px">'
+        + Object.entries(horizonLabels).map(([key, label]) => {
+          const row = timeline[key] || {};
+          const verdict = row.verdict || 'Unavailable';
+          return '<section class="metric" style="border:1px solid '
+            + (key === selectedHorizon ? '#0ea5e9' : '#334155') + ';border-radius:10px;padding:10px">'
+            + '<div class="m-label">' + escapeHtml(label) + '</div>'
+            + '<strong style="color:' + verdictColor(verdict) + '">' + escapeHtml(verdict) + '</strong>'
+            + '<div>' + escapeHtml(row.allocation || 'Unavailable') + '</div>'
+            + '<div>' + escapeHtml(row.targetZone || 'Unavailable') + '</div>'
+            + (row.evidence ? '<p class="dimtext">' + escapeHtml(row.evidence) + '</p>' : '')
+            + '</section>';
         }).join('')
-        + '</tbody></table></div>'
-        + '<div class="panel-label" style="margin-top:10px">Portfolio Guidance</div>'
-        + '<div class="grid">'
-        + m('Current Holders', escapeHtml(String((report.portfolioGuidance || {}).currentHolders || 'Maintain core allocation')))
-        + m('Side-Line Capital', escapeHtml(strategicDipZone ? ('Wait for pullback near ' + strategicDipZone) : String((report.portfolioGuidance || {}).sideLineCapital || 'Use staged entries near support levels')))
         + '</div>';
+
     }
 
     const verdictCls = triad.verdict === 'Bullish'
@@ -2187,7 +2491,7 @@
               : 'color:#f59e0b;font-weight:700';
           const priceFmt = String(r.priceLabel || '').trim()
             ? escapeHtml(String(r.priceLabel))
-            : (Number.isFinite(+r.currentPrice) ? '$' + (+r.currentPrice).toFixed(2) : '--');
+            : (Number.isFinite(r.currentPrice) ? '$' + r.currentPrice.toFixed(2) : '--');
           const expiryLabel = (() => {
             const exp = r.expiration || '--';
             const d = new Date(exp);
@@ -2195,25 +2499,25 @@
             const month = d.toLocaleString('en-US', { month: 'long' });
             return escapeHtml(exp + ' (' + month + ')');
           })();
-          const strikeLabel = Number.isFinite(+r.strike)
+          const strikeLabel = Number.isFinite(r.strike)
             ? fv(r.strike)
             : escapeHtml(String(r.strike || '--'));
-          const typeLabel = rType === 'iron-condor'
-            ? escapeHtml(String(r.strategy || 'IRON CONDOR'))
-            : escapeHtml(String(r.type || '').toUpperCase());
+          const typeLabel = escapeHtml(String(r.strategy || (rType === 'call' ? 'Buy call' : rType === 'put' ? 'Buy put' : r.type || '')));
+          const legs = Object.entries(r.legs || {}).map(([key, value]) =>
+            key.replace(/([a-z])([A-Z])/g, '$1 $2') + ' ' + value.strike);
           return '<tr style="border-bottom:1px solid #1e293b">'
             + '<td style="padding:4px 6px">'+(i + 1)+'</td>'
             + '<td style="padding:4px 6px;'+typeCls+'">'+typeLabel+'</td>'
-            + '<td style="padding:4px 6px">'+strikeLabel+'</td>'
+            + '<td style="padding:4px 6px">'+(legs.length ? escapeHtml(legs.join(' · ')) : strikeLabel)+'</td>'
             + '<td style="padding:4px 6px">'+expiryLabel+'</td>'
             + '<td style="padding:4px 6px;color:#facc15;font-weight:600">'+priceFmt+'</td>'
-            + '<td style="padding:4px 6px">'+(Number.isFinite(+r.volume) ? Math.round(+r.volume).toLocaleString() : '--')+'</td>'
-            + '<td style="padding:4px 6px">'+(Number.isFinite(+r.openInterest) ? Math.round(+r.openInterest).toLocaleString() : '--')+'</td>'
-            + '<td style="padding:4px 6px">'+(Number.isFinite(+r.chanceOfProfit) ? Math.round(+r.chanceOfProfit) + '%' : '--')+'</td>'
-            + '<td style="padding:4px 6px">'+(Number.isFinite(+r.score) ? (+r.score).toFixed(1) : '--')+'</td>'
+            + '<td style="padding:4px 6px">'+(Number.isFinite(r.volume) ? Math.round(+r.volume).toLocaleString() : '--')+'</td>'
+            + '<td style="padding:4px 6px">'+(Number.isFinite(r.openInterest) ? Math.round(+r.openInterest).toLocaleString() : '--')+'</td>'
+            + '<td style="padding:4px 6px">'+(Number.isFinite(r.chanceOfProfit) ? Math.round(+r.chanceOfProfit) + '%' : '--')+'</td>'
+            + '<td style="padding:4px 6px">'+(Number.isFinite(r.score) ? (+r.score).toFixed(1) : '--')+'</td>'
             + '</tr>';
         }).join('')
-          : '<tr><td colspan="9" class="dimtext" style="padding:8px">No contracts match the current thesis filters.</td></tr>';
+          : '<tr><td colspan="9" class="dimtext" style="padding:8px">No complete trade setup passed the filters.</td></tr>';
 
     const unusual = Array.isArray(flow.unusualContracts) ? flow.unusualContracts : [];
     const unusualHtml = unusual.length
@@ -2230,49 +2534,31 @@
         + '</div>'
       : '<p class="dimtext">No unusual volume/oi contracts detected.</p>';
 
-    const tradeCtx = report.tradeCardContext || null;
-    const tradeCtxHtml = tradeCtx
-      ? ('<div class="panel-label" style="margin-top:10px">Execution Profile</div>'
-        + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:0.8rem">'
-        + '<thead><tr style="color:#64748b;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #334155">'
-        + '<th style="text-align:left;padding:4px 6px">Live Spot</th>'
-        + '<th style="text-align:left;padding:4px 6px">Strike</th>'
-        + '<th style="text-align:left;padding:4px 6px">Premium</th>'
-        + '<th style="text-align:left;padding:4px 6px">Net Cost If Assigned</th>'
-        + '</tr></thead><tbody><tr style="border-bottom:1px solid #1e293b">'
-        + '<td style="padding:4px 6px">'+(Number.isFinite(+tradeCtx.executionProfile?.spotPrice) ? '$'+(+tradeCtx.executionProfile.spotPrice).toFixed(2) : 'N/A')+'</td>'
-        + '<td style="padding:4px 6px">'+(Number.isFinite(+tradeCtx.executionProfile?.strikePrice) ? '$'+(+tradeCtx.executionProfile.strikePrice).toFixed(2) : 'N/A')+'</td>'
-        + '<td style="padding:4px 6px;color:#22c55e;font-weight:700">'+(Number.isFinite(+tradeCtx.executionProfile?.premiumCollected) ? '$'+(+tradeCtx.executionProfile.premiumCollected).toFixed(2) : 'N/A')+'</td>'
-        + '<td style="padding:4px 6px;color:#facc15;font-weight:700">'+(Number.isFinite(+tradeCtx.executionProfile?.netCostIfAssignedContract) ? '$'+Math.round(+tradeCtx.executionProfile.netCostIfAssignedContract).toLocaleString() : (Number.isFinite(+tradeCtx.executionProfile?.netCostIfAssigned) ? '$'+Math.round((+tradeCtx.executionProfile.netCostIfAssigned) * 100).toLocaleString() : 'N/A'))+'</td>'
-        + '</tr></tbody></table></div>'
-        + '<div class="panel-label" style="margin-top:10px">Why This Trade</div>'
-        + '<div style="display:grid;gap:8px">'
-        + '<div style="border:1px solid #1e293b;border-radius:10px;padding:10px;background:#0b1220">'
-        + '<div style="font-weight:700;color:#86efac;margin-bottom:4px">'+escapeHtml(String(tradeCtx.point1?.heading || 'Structural Context'))+'</div>'
-        + '<div class="dimtext" style="font-size:0.82rem">'+escapeHtml(String(tradeCtx.point1?.body || ''))+'</div>'
-        + '</div>'
-        + '<div style="border:1px solid #1e293b;border-radius:10px;padding:10px;background:#0b1220">'
-        + '<div style="font-weight:700;color:#67e8f9;margin-bottom:4px">'+escapeHtml(String(tradeCtx.point4?.heading || 'Timeline Context'))+'</div>'
-        + '<div class="dimtext" style="font-size:0.82rem">'+escapeHtml(String(tradeCtx.point4?.body || ''))+'</div>'
-        + '</div>'
-        + '</div>')
-      : '';
-
+    const realizedPercentile = iv.realizedVolPercentile ?? iv.ivRank;
     return controlsHtml
-      + '<div class="panel-label" style="margin-bottom:6px">Macro Verdict</div>'
+      + '<section class="metric reason-metric" style="border:1px solid #334155;border-radius:12px;padding:14px">'
+      + '<div class="m-label">Trading outlook</div>'
+      + '<div class="m-value"><span style="' + macroVerdictCls + '">' + escapeHtml(overallVerdict || 'Unavailable') + '</span></div>'
+      + '<p class="dimtext">' + escapeHtml(verdictReason) + '</p>'
+      + (report.stale ? '<p class="dimtext">Showing a cached recommendation. The latest refresh failed.</p>' : '')
       + '<div class="grid">'
-      + m(tl('Overall', 'Primary strategy decision produced by the engine after combining regime, flow, and IV context.'), '<span style="'+macroVerdictCls+'">'+escapeHtml(overallVerdict || 'NEUTRAL (PREMIUM SELLING)')+'</span>')
-      + '</div>'
-      + '<div class="metric reason-metric">'
-      + '<div class="m-label">'+tl('Reason', 'Natural-language explanation of why this macro strategy was selected for current market structure.')+'</div>'
-      + '<div class="m-value">'+formatRecommendationReason(verdictReason, overallVerdict)+'</div>'
-      + '</div>'
+      + m('Quote used', Number.isFinite(report.spotPrice) ? '$' + report.spotPrice.toFixed(2) : 'Unavailable')
+      + m('Realized volatility percentile', Number.isFinite(realizedPercentile) ? realizedPercentile + ' / 100' : 'Unavailable')
+      + m('Current option IV', Number.isFinite(iv.currentIV) ? (iv.currentIV * 100).toFixed(1) + '%' : 'Unavailable')
+      + m('20-day realized volatility', Number.isFinite(iv.realizedVol) ? (iv.realizedVol * 100).toFixed(1) + '%' : 'Unavailable')
+      + m('Implied / realized', Number.isFinite(iv.impliedToRealizedRatio) ? iv.impliedToRealizedRatio.toFixed(2) + '×' : 'Unavailable')
+      + '</div></section>'
+      + '<div class="panel-label" style="margin-top:10px">Matching trade setups</div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:0.8rem">'
+      + '<thead><tr style="color:#64748b;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #334155">'
+      + '<th style="text-align:left;padding:4px 6px" title="Rank position among top contracts after filtering and scoring.">#</th><th style="text-align:left;padding:4px 6px" title="Option side: CALL or PUT.">Trade</th><th style="text-align:left;padding:4px 6px" title="Option strike price.">Strike / legs</th>'
+        + '<th style="text-align:left;padding:4px 6px" title="Contract expiration date.">Expiry</th><th style="text-align:left;padding:4px 6px" title="Current premium: last traded price, or (bid+ask)/2 midpoint if last is unavailable.">Premium / share</th><th style="text-align:left;padding:4px 6px" title="Today\'s traded contract volume.">Volume</th><th style="text-align:left;padding:4px 6px" title="Open interest: currently open contracts.">OI</th><th style="text-align:left;padding:4px 6px" title="Estimated chance of profitability, primarily derived from delta when available.">Est. chance</th><th style="text-align:left;padding:4px 6px" title="Execution quality score combining liquidity, spread quality, and target proximity.">Score</th>'
+      + '</tr></thead><tbody>' + recRows + '</tbody></table></div>'
+      + '<details style="margin-top:12px"><summary>Model inputs and diagnostics</summary>'
       + '<div class="panel-label" style="margin-top:10px">Triad Verdict</div>'
       + '<div class="grid">'
       + m(tl('Verdict', 'Directional read from the triad model (Bullish / Bearish / Neutral).'), '<span style="'+verdictCls+'">'+escapeHtml(triad.verdict || 'Neutral')+'</span>')
       + m(tl('Confidence', 'Triad confidence score from 0 to 100 based on alignment of core signals.'), Number.isFinite(+triad.confidence) ? (+triad.confidence).toFixed(0) + '/100' : 'N/A')
-      + m(tl('Spot', 'Current underlying spot price used for all model calculations.'), fv(report.spotPrice))
-      + m(tl('IV Rank', 'Implied volatility percentile versus recent historical range. High values indicate expensive options.'), Number.isFinite(+iv.ivRank) ? (+iv.ivRank).toFixed(1) + '%' : 'N/A')
       + '</div>'
       + '<div class="panel-label" style="margin-top:10px">Engine Scorecard</div>'
       + '<div class="grid">'
@@ -2294,15 +2580,7 @@
       + '</div>'
       + '<div class="panel-label" style="margin-top:10px">Flow Tells</div>'
       + unusualHtml
-      + '<div class="panel-label" style="margin-top:10px">Top Contracts</div>'
-      + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:0.8rem">'
-      + '<thead><tr style="color:#64748b;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #334155">'
-      + '<th style="text-align:left;padding:4px 6px" title="Rank position among top contracts after filtering and scoring.">#</th><th style="text-align:left;padding:4px 6px" title="Option side: CALL or PUT.">Type</th><th style="text-align:left;padding:4px 6px" title="Option strike price.">Strike</th>'
-        + '<th style="text-align:left;padding:4px 6px" title="Contract expiration date.">Expiry</th><th style="text-align:left;padding:4px 6px" title="Current premium: last traded price, or (bid+ask)/2 midpoint if last is unavailable.">Price</th><th style="text-align:left;padding:4px 6px" title="Today\'s traded contract volume.">Volume</th><th style="text-align:left;padding:4px 6px" title="Open interest: currently open contracts.">OI</th><th style="text-align:left;padding:4px 6px" title="Estimated chance of profitability, primarily derived from delta when available.">Chance</th><th style="text-align:left;padding:4px 6px" title="Execution quality score combining liquidity, spread quality, and target proximity.">Score</th>'
-      + '</tr></thead><tbody>' + recRows + '</tbody></table></div>'
-        + tradeCtxHtml
-      + '<p class="dimtext" style="margin-top:6px;font-size:0.72rem">Score example: <strong style="color:#dbeafe">78</strong> means the contract is relatively easy to trade (strong volume/OI, tighter spread, better strike placement). Lower scores indicate weaker liquidity or wider spreads.</p>'
-      + '<p class="dimtext" style="margin-top:8px;font-size:0.72rem">Gamma Flip and IV Rank are estimates based on currently available data feeds.</p>';
+      + '<p class="dimtext">Gamma pivot and trade probabilities are model estimates. Premiums are indicative and displayed per share.</p></details>';
   }
 
   async function loadRecommendationForCurrentTicker() {
@@ -2356,6 +2634,54 @@
       wireRecommendationModeSelector();
     } catch (_) {
       container.innerHTML = '<p class="dimtext">Unable to load recommendation engine output.</p>';
+    }
+  }
+
+  async function loadTechnicalPatternsForCurrentTicker() {
+    const container = document.getElementById('technicalPatternsContainer');
+    const symbol = _currentTicker;
+    if (!container || !symbol) return;
+    container.innerHTML = '<p class="dimtext">Checking daily and weekly chart patterns…</p>';
+    try {
+      const response = await fetch('/api/technical-patterns/' + encodeURIComponent(symbol));
+      const data = await response.json();
+      if (_currentTicker !== symbol || !document.getElementById('technicalPatternsContainer')) return;
+      if (!response.ok || data.error) throw new Error(data.error || 'Technical analysis unavailable');
+      if (data.status === 'insufficient_data') {
+        container.innerHTML = '<p class="dimtext">Insufficient history: ' + escapeHtml(String(data.barCount))
+          + ' daily bars; at least ' + escapeHtml(data.minimumBars) + ' required.</p>';
+        return;
+      }
+      const items = (data.patterns || []).map((pattern) => {
+        const status = pattern.status === 'waiting' ? 'Waiting for confirmation'
+          : pattern.status === 'bullish' ? 'Bullish' : 'Bearish';
+        return '<div style="border-top:1px solid #334155;padding:8px 0">'
+          + '<strong>' + escapeHtml(status + ' · ' + pattern.pattern + patternFormationSummary(pattern)) + '</strong>'
+          + breakoutLabelHtml(pattern)
+          + patternFormationHtml(pattern)
+          + patternExplanationHtml(pattern)
+          + patternLevelHtml(pattern)
+          + '<div class="dimtext">Trigger ' + escapeHtml(pattern.trigger) + ' · Invalidation ' + escapeHtml(pattern.invalidation)
+          + ' · Score ' + escapeHtml(pattern.score) + '/100</div>'
+          + '<div class="dimtext">RSI ' + escapeHtml(String(pattern.indicators?.rsi14 ?? 'N/A'))
+          + ' · SMA50 ' + escapeHtml(String(pattern.indicators?.sma50 ?? 'N/A')) + ' · SMA200 '
+          + escapeHtml(String(pattern.indicators?.sma200 ?? 'N/A')) + ' · Volume ratio '
+          + escapeHtml(String(pattern.indicators?.volumeRatio20 ?? 'N/A')) + '</div></div>';
+      }).join('');
+      container.innerHTML = trendSummaryHtml(data.trends)
+        + (data.confirmationFreshnessStatus === 'unavailable'
+          ? '<p class="dimtext">Recent confirmation dates could not be verified against SPY; confirmed signals are hidden.</p>'
+          : '<p class="dimtext">Confirmations from the latest four trading sessions; waiting setups included.</p>')
+        + (items || '<p class="dimtext">No qualifying pattern detected.</p>')
+        + '<p class="dimtext">As of ' + escapeHtml(data.asOf) + ' · ' + escapeHtml(data.barCount)
+        + ' daily bars · ' + escapeHtml(data.source) + ' · Missing bars skipped: ' + escapeHtml(String(data.skippedBars))
+        + ' · 20-day relative performance vs SPY: ' + escapeHtml(data.relativeStrength20 == null
+          ? 'N/A (' + data.benchmarkStatus + ')' : data.relativeStrength20 + '%')
+        + '. Pattern signals are approximate, not investment advice.</p>';
+    } catch (error) {
+      if (_currentTicker === symbol && document.getElementById('technicalPatternsContainer')) {
+        container.innerHTML = '<p class="dimtext">' + escapeHtml(error.message || 'Technical analysis unavailable') + '</p>';
+      }
     }
   }
 
@@ -2886,6 +3212,7 @@
       area.style.display = 'block';
       if (id === 'news') await loadNewsForCurrentTicker();
       if (id === 'social') await loadSocialForCurrentTicker();
+      if (id === 'technicals') await loadTechnicalPatternsForCurrentTicker();
       if (id === 'recommendation') await loadRecommendationForCurrentTicker();
       if (id === 'options') await loadTickerOptionsForCurrentTicker();
     }
@@ -2990,7 +3317,9 @@
           '<div class="panel-label">Technicals</div><div class="grid">'+
             m('RSI',fv(tv.rsi))+m('MA 50',tv.ma50?fv(tv.ma50):'N/A')+m('MA 200',tv.ma200?fv(tv.ma200):'N/A')+
             m('52-W High',fv(data.fiftyTwoWeekHigh))+m('52-W Low',fv(data.fiftyTwoWeekLow))+m('Beta',fv(data.beta))+
-          '</div>'+(tv.error?'<p class="dimtext" style="margin-top:12px">TradingView unavailable</p>':''),
+          '</div>'+(tv.error?'<p class="dimtext" style="margin-top:12px">TradingView unavailable</p>':'')+
+          '<div class="panel-label" style="margin-top:16px">Technical chart patterns</div>'+
+          '<div id="technicalPatternsContainer"><p class="dimtext">Loading chart patterns…</p></div>',
         consensus:
           '<div class="panel-label">Consensus</div><div class="grid">'+
             m('Rating',fR(tv.ratingLabel,tv.ratingScore))+
@@ -3138,8 +3467,13 @@
   loadActiveOptions();
   setInterval(loadActiveOptions, 60 * 60 * 1000);
   setInterval(() => {
-    if (_insightsStripMode === 'opportunities') {
-      loadOpportunities(_opportunitiesTab).catch(() => {});
+    if (_insightsStripMode !== 'opportunities') return;
+    if (_opportunitiesTab === 'market-scan') {
+      loadMarketScan().then(() => {
+        if (_insightsStripMode === 'opportunities' && _opportunitiesTab === 'market-scan') renderInsightsStripContent();
+      });
+    } else {
+      loadOpportunities(_opportunitiesTab);
     }
   }, 10 * 60 * 1000);
   // Auto-refresh ticker data every 5 minutes if a symbol is loaded

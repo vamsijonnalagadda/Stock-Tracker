@@ -1,3 +1,4 @@
+import { evaluateOpportunity } from './engines/opportunitySignals.js';
 import express from "express";
 import cors from "cors";
 import fetch from "node-fetch";
@@ -11,8 +12,12 @@ import { fetchGoogleTickerNews } from "./news/tickerNews.js";
 import { fetchOverallLatestNews } from "./news/latestNews.js";
 import fs from 'fs/promises';
 import { getSentiment, sentimentEmoji, deviationPercent, chooseMasterMetric } from './sector/sentiment.js';
-import { buildOptionsRecommendationScorecard } from './engines/optionsRecommendationEngine.js';
+import { buildOptionsRecommendationScorecard, computeOptionsStructure } from './engines/optionsRecommendationEngine.js';
 import { buildInvestorRecommendationScorecard } from './engines/investorRecommendationEngine.js';
+import { analyzeTechnicalPatterns, weeklyBars } from './engines/technicalPatternEngine.js';
+import { fetchDailyBars, fiveYearsAgo, relativeStrength20 } from './engines/technicalMarketData.js';
+import { expandMarketScanCatalog, readMarketScan, readMarketScanHistory, runMarketScan } from './engines/marketScan.js';
+import { renderMarketScanPdf } from './engines/marketScanReport.js';
 import * as cosmos from './db/cosmosClient.js';
 
 const app = express();
@@ -24,7 +29,7 @@ const yahooFinanceClient = new YahooFinance({
   suppressNotices: ['yahooSurvey']
 });
 
-const WEBHOOK_SECRET = process.env.FINNHUB_WEBHOOK_SECRET || 'd7d3gk1r01qv03eu7vf0';
+const WEBHOOK_SECRET = process.env.FINNHUB_WEBHOOK_SECRET;
 
 // In-memory cache for webhook updates
 const cache = {};
@@ -60,7 +65,6 @@ const TRENDING_JSON_PATH = './data/trending.json';
 const EARNINGS_WEEK_JSON_PATH = './data/earnings_week.json';
 const EARNINGS_MOVES_JSON_PATH = './data/earnings_moves.json';
 const EARNINGS_NEXT_JSON_PATH = './data/earnings_next.json';
-const DEFAULT_FINNHUB_KEY = 'd85p4nhr01qitd933c7gd85p4nhr01qitd933c80';
 
 const EARNINGS_CENTRAL_TZ = 'America/Chicago';
 const EARNINGS_FRIDAY_REFRESH_HOUR_CT = Number(process.env.EARNINGS_FRIDAY_REFRESH_HOUR_CT || 19); // 7 PM CST/CDT
@@ -1640,7 +1644,7 @@ function computeMetrics(data, tradingView = {}) {
 app.post("/webhook/finnhub", (req, res) => {
   // Verify webhook secret
   const secret = req.headers["x-finnhub-secret"];
-  if (secret !== WEBHOOK_SECRET) {
+  if (!WEBHOOK_SECRET || secret !== WEBHOOK_SECRET) {
     console.error("Invalid webhook secret received");
     return res.status(401).json({ error: "Unauthorized" });
   }
@@ -3495,7 +3499,7 @@ app.get('/api/social/premarket-overview', async (req, res) => {
 
 // ── Earnings Calendar + Implied Refresh Orchestration ──────────────────────
 function getFinnhubKey() {
-  return String(process.env.FINNHUB_API_KEY || DEFAULT_FINNHUB_KEY).trim();
+  return String(process.env.FINNHUB_API_KEY || '').trim();
 }
 
 function toLocalMidnight(d = new Date()) {
@@ -3529,7 +3533,7 @@ function getTimeInCentral(now = new Date()) {
     year: Number(get('year')),
     month: Number(get('month')),
     day: Number(get('day')),
-    hour: Number(get('hour')),
+    hour: Number(get('hour')) % 24,
     minute: Number(get('minute'))
   };
 }
@@ -3541,7 +3545,13 @@ function isoDateInCentral(now = new Date()) {
 
 function getTargetWeekStart(now = new Date()) {
   const ct = getTimeInCentral(now);
-  const currentWeekMonday = getMondayForDate(now);
+  // Do all calendar math from the Central-time calendar date, NOT the server's
+  // local zone (containers run in UTC, where Sat/Sun evening CT is already the
+  // next UTC day and would skip a whole week).
+  const WEEKDAY_IDX = { Sunday: 0, Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6 };
+  const dayIdx = WEEKDAY_IDX[ct.weekday] ?? 0;
+  const currentWeekMonday = new Date(ct.year, ct.month - 1, ct.day);
+  currentWeekMonday.setDate(currentWeekMonday.getDate() + (dayIdx === 0 ? -6 : 1 - dayIdx));
   const shouldSwitchToNextWeek =
     ct.weekday === 'Sunday' ||
     ct.weekday === 'Saturday' ||
@@ -3677,7 +3687,7 @@ async function saveEarningsCachesToDisk() {
   }
 }
 
-async function fetchFinnhubEarningsCalendar(fromIso, toIso) {
+async function fetchFinnhubEarningsCalendarRaw(fromIso, toIso) {
   const key = getFinnhubKey();
   if (!key) throw new Error('missing_finnhub_api_key');
   const url = `${FINNHUB_API}/calendar/earnings?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&token=${encodeURIComponent(key)}`;
@@ -3688,6 +3698,65 @@ async function fetchFinnhubEarningsCalendar(fromIso, toIso) {
     ? data.earningsCalendar
     : (Array.isArray(data?.earnings) ? data.earnings : []);
   return rows;
+}
+
+function parseNasdaqMoney(raw) {
+  const t = String(raw ?? '').trim();
+  if (!t || t.toUpperCase() === 'N/A') return null;
+  const neg = /^\(.*\)$/.test(t) || t.startsWith('-');
+  const n = Number(t.replace(/[^0-9.]/g, ''));
+  return Number.isFinite(n) ? (neg ? -n : n) : null;
+}
+
+// Keyless fallback: Nasdaq public earnings calendar (one request per day).
+async function fetchNasdaqEarningsCalendar(fromIso, toIso) {
+  const out = [];
+  for (let d = fromIso; d <= toIso; d = addDaysIso(d, 1)) {
+    const res = await withTimeout(fetch(`https://api.nasdaq.com/api/calendar/earnings?date=${d}`, {
+      headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }
+    }), 12000, 'nasdaq earnings calendar');
+    if (!res.ok) throw new Error(`nasdaq_http_${res.status}`);
+    const json = await res.json();
+    const rows = Array.isArray(json?.data?.rows) ? json.data.rows : [];
+    for (const r of rows) {
+      const symbol = String(r?.symbol || '').trim().toUpperCase();
+      if (!symbol) continue;
+      const t = String(r?.time || '');
+      out.push({
+        symbol,
+        date: d,
+        hour: t === 'time-pre-market' ? 'bmo' : (t === 'time-after-hours' ? 'amc' : 'tbd'),
+        epsEstimate: parseNasdaqMoney(r?.epsForecast),
+        revenueEstimate: null
+      });
+    }
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  return out;
+}
+
+// Finnhub first; if it errors (401/429/no key) or returns nothing, fall back to Nasdaq
+// so the calendar still rolls forward instead of going stale.
+async function fetchFinnhubEarningsCalendar(fromIso, toIso) {
+  let primaryErr = null;
+  try {
+    const rows = await fetchFinnhubEarningsCalendarRaw(fromIso, toIso);
+    if (rows.length > 0) return rows;
+  } catch (err) {
+    primaryErr = err;
+  }
+  try {
+    const rows = await fetchNasdaqEarningsCalendar(fromIso, toIso);
+    if (rows.length > 0) {
+      console.warn(`[EarningsSync] Using Nasdaq fallback for ${fromIso}..${toIso} (${rows.length} rows)${primaryErr ? ' after Finnhub error: ' + (primaryErr.message || primaryErr) : ''}`);
+      return rows;
+    }
+  } catch (err) {
+    if (primaryErr) throw primaryErr;
+    throw err;
+  }
+  if (primaryErr) throw primaryErr;
+  return [];
 }
 
 function buildIsSp500Seed() {
@@ -4117,14 +4186,21 @@ async function buildEarningsDaysFromRows(rawRows, options = {}) {
   }
   const sp500Set = await getSp500MembershipSet().catch(() => buildIsSp500Seed());
   const byDay = {};
+  const seenSymbolDay = new Set();
   for (const row of (Array.isArray(rawRows) ? rawRows : [])) {
     const symbol = String(row?.symbol || '').trim().toUpperCase();
     const dateIso = String(row?.date || '').slice(0, 10);
     if (!symbol || !dateIso) continue;
+    const dedupeKey = `${dateIso}|${symbol}`;
+    if (seenSymbolDay.has(dedupeKey)) continue;
+    seenSymbolDay.add(dedupeKey);
     if (!byDay[dateIso]) byDay[dateIso] = [];
     const moves = mergeMoveData(symbol);
     // Preserve any existing values from the on-disk cache so we don't clobber backfilled data
-    const existingForDate = (weeklyEarningsCache?.days || {})[dateIso] || [];
+    const existingForDate = [
+      ...((weeklyEarningsCache?.days || {})[dateIso] || []),
+      ...((nextWeekEarningsCache?.days || {})[dateIso] || [])
+    ];
     const existingRow = existingForDate.find((r) => String(r?.symbol || '').toUpperCase() === symbol) || null;
     byDay[dateIso].push({
       symbol,
@@ -4163,8 +4239,10 @@ async function refreshWeeklyEarningsCalendar(reason = 'job') {
   const targetWeekStartIso = isoDateLocal(targetWeekStart);
   const { fromIso, toIso } = getWeekRangeFromStart(targetWeekStart);
   const rawRows = await fetchFinnhubEarningsCalendar(fromIso, toIso);
+  // Publish the calendar rows first (fast). Per-symbol move-history sync can take
+  // minutes for a full week, so it runs in the background afterwards.
   const byDay = await buildEarningsDaysFromRows(rawRows, {
-    syncMoveHistory: true,
+    syncMoveHistory: false,
     reason,
     maxNameSymbols: 100,
     maxNameDurationMs: 9000
@@ -4205,6 +4283,17 @@ async function refreshWeeklyEarningsCalendar(reason = 'job') {
   earningsRefreshState.lastWeeklyRefreshWeekStart = targetWeekStartIso;
   await saveEarningsCachesToDisk();
   console.log(`[EarningsSync] Weekly calendar refreshed (${reason}) for week ${targetWeekStartIso}`);
+
+  const weekSymbols = Array.from(new Set((Array.isArray(rawRows) ? rawRows : []).map((r) => String(r?.symbol || '').trim().toUpperCase()).filter(Boolean)));
+  syncMoveHistoryForSymbols(weekSymbols, `${reason}-background`)
+    .then(async (updated) => {
+      if (updated > 0 && weeklyEarningsCache.weekStart === targetWeekStartIso) {
+        hydrateEarningsDaysFromMoveCache(weeklyEarningsCache.days || {});
+        weeklyEarningsCache.updatedAt = Date.now();
+        await saveEarningsCachesToDisk();
+      }
+    })
+    .catch((err) => console.error('[EarningsSync] Background move sync failed:', err?.message || err));
 }
 
 function findNearestByStrike(contracts, targetPrice) {
@@ -4415,6 +4504,8 @@ async function ensureWeeklyCalendarRefreshIfDue(reason = 'job') {
         || (err && err.response && err.response.status === 401);
       if (isFinnhub401) {
         try {
+          // Never present last week's rows under the new week's header.
+          if (weeklyEarningsCache.weekStart !== targetWeekStartIso) weeklyEarningsCache.days = {};
           weeklyEarningsCache.weekStart = targetWeekStartIso;
           weeklyEarningsCache.updatedAt = Date.now();
           // Best-effort: enrich existing cached rows with company short names so the UI can sort by name.
@@ -4489,7 +4580,8 @@ async function ensureEarningsUpdatesIfDue(reason = 'job') {
 
 app.get('/api/earnings/week', async (_req, res) => {
   const hasCachedWeek = !!(weeklyEarningsCache?.weekStart && Object.keys(weeklyEarningsCache?.days || {}).length > 0);
-  if (hasCachedWeek) {
+  const cacheIsCurrentWeek = weeklyEarningsCache?.weekStart === isoDateLocal(getTargetWeekStart(new Date()));
+  if (hasCachedWeek && cacheIsCurrentWeek) {
     // Keep first paint snappy: serve cache immediately and refresh in background.
     ensureEarningsUpdatesIfDue('request').catch(() => {});
   } else {
@@ -4583,7 +4675,8 @@ app.get('/api/earnings/next-week', async (_req, res) => {
     // If this week is already cached, serve it immediately (do not pull again).
     if (
       nextWeekEarningsCache.weekStart === nextWeekStartIso &&
-      nextWeekEarningsCache.updatedAt
+      nextWeekEarningsCache.updatedAt &&
+      (Date.now() - nextWeekEarningsCache.updatedAt) < NEXT_WEEK_EARNINGS_TTL_MS
     ) {
       try {
         const updated = await ensureSp500MoveHistoryCoverage(nextWeekEarningsCache.days || {}, 'next-week-request-cached');
@@ -4636,6 +4729,9 @@ app.get('/api/earnings/next-week', async (_req, res) => {
         }
       } catch (_) {
         // ignore read/parse errors and fall through to returning an empty payload
+      }
+      if (nextWeekEarningsCache.weekStart === nextWeekStartIso && Object.keys(nextWeekEarningsCache.days || {}).length > 0) {
+        return res.json({ updatedAt: nextWeekEarningsCache.updatedAt, weekStart: nextWeekEarningsCache.weekStart, days: nextWeekEarningsCache.days });
       }
       nextWeekEarningsCache = { updatedAt: Date.now(), weekStart: nextWeekStartIso, days: {} };
       return res.json({ updatedAt: nextWeekEarningsCache.updatedAt, weekStart: nextWeekEarningsCache.weekStart, days: nextWeekEarningsCache.days });
@@ -4802,6 +4898,29 @@ function findCallWallStrike(contracts, spotPrice = null) {
   return fallback?.strike ?? null;
 }
 
+const YAHOO_SECTOR_TO_BENCHMARK = {
+  'Technology': 'Technology',
+  'Communication Services': 'Technology',
+  'Energy': 'Energy',
+  'Financial Services': 'Financials',
+  'Financials': 'Financials'
+};
+
+async function getSectorForwardPe(sectorName) {
+  try {
+    let seed = {};
+    let cached = {};
+    try { seed = JSON.parse(await fs.readFile('./data/sector_averages_2026.json', 'utf8') || '{}'); } catch (_) {}
+    try { cached = JSON.parse(await fs.readFile('./data/sector_averages.json', 'utf8') || '{}'); } catch (_) {}
+    const merged = { ...seed, ...cached };
+    const key = YAHOO_SECTOR_TO_BENCHMARK[String(sectorName || '')] || 'S&P500';
+    const pe = safe(merged?.[key]?.forwardPE) ?? safe(merged?.['S&P500']?.forwardPE);
+    return Number.isFinite(pe) && pe > 0 ? pe : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function buildInvestorRecommendationForSymbol(symbol, options = {}) {
   const normalized = String(symbol || '').toUpperCase();
   const yahooSymbol = normalizeSymbolForYahoo(normalized);
@@ -4812,7 +4931,7 @@ async function buildInvestorRecommendationForSymbol(symbol, options = {}) {
     withTimeout(yahooFinanceClient.quote(yahooSymbol), 9000, 'yf quote investor').catch(() => null),
     withTimeout(
       yahooFinanceClient.quoteSummary(yahooSymbol, {
-        modules: ['financialData', 'defaultKeyStatistics', 'summaryDetail']
+        modules: ['financialData', 'defaultKeyStatistics', 'summaryDetail', 'assetProfile']
       }),
       11000,
       'yf quoteSummary investor'
@@ -4823,7 +4942,7 @@ async function buildInvestorRecommendationForSymbol(symbol, options = {}) {
   const todayIso = isoDateLocal(new Date());
   const closes = await withTimeout(
     yahooFinanceClient.chart(yahooSymbol, {
-      period1: addDaysIso(todayIso, -260),
+      period1: addDaysIso(todayIso, -430), // ~295 trading days so a true 200-day EMA can warm up
       period2: todayIso,
       interval: '1d'
     }),
@@ -4844,12 +4963,13 @@ async function buildInvestorRecommendationForSymbol(symbol, options = {}) {
     ?? safe(summary?.financialData?.targetMeanPrice)
     ?? safe(summary?.financialData?.targetMeanPrice?.raw)
     ?? null;
-  const peRatio = safe(quote?.trailingPE)
-    ?? safe(quote?.forwardPE)
-    ?? safe(summary?.defaultKeyStatistics?.forwardPE?.raw)
+  // Sector benchmarks are forward P/Es, so compare like with like (forward first).
+  const peRaw = safe(quote?.forwardPE)
+    ?? safe(summary?.defaultKeyStatistics?.forwardPE)
+    ?? safe(quote?.trailingPE)
     ?? null;
-  const industryPeAvg = safe(summary?.defaultKeyStatistics?.enterpriseToEbitda?.raw)
-    ?? (Number.isFinite(peRatio) ? peRatio : null);
+  const peRatio = Number.isFinite(peRaw) && peRaw > 0 ? peRaw : null;
+  const industryPeAvg = await getSectorForwardPe(summary?.assetProfile?.sector);
   const yoyGrowthRaw = safe(summary?.financialData?.revenueGrowth)
     ?? safe(summary?.financialData?.revenueGrowth?.raw)
     ?? null;
@@ -4858,27 +4978,15 @@ async function buildInvestorRecommendationForSymbol(symbol, options = {}) {
     : null;
 
   const ema8 = computeEma(closes, 8);
-  const ema50 = safe(quote?.fiftyDayAverage) ?? computeEma(closes, 50);
-  const ema200 = safe(quote?.twoHundredDayAverage) ?? computeEma(closes, 200);
+  // Prefer true EMAs from price history; fall back to Yahoo's (simple) moving averages
+  // only when there is not enough history to warm the EMA up.
+  const ema50 = closes.length >= 75 ? computeEma(closes, 50) : (safe(quote?.fiftyDayAverage) ?? computeEma(closes, 50));
+  const ema200 = closes.length >= 250 ? computeEma(closes, 200) : (safe(quote?.twoHundredDayAverage) ?? computeEma(closes, 200));
   const rsi14 = computeRsi(closes, 14);
 
   const contracts = Array.isArray(recInputs?.contracts) ? recInputs.contracts : [];
-  const putWall = findPutWallStrike(contracts, spot);
-  const callWall = findCallWallStrike(contracts, spot);
-  const maxPain = (() => {
-    const strikes = contracts
-      .map((c) => safe(c?.strike))
-      .filter((v) => Number.isFinite(v))
-      .sort((a, b) => a - b);
-    if (!strikes.length) return null;
-    return strikes[Math.floor(strikes.length / 2)];
-  })();
-  const gammaFlip = (() => {
-    if (Number.isFinite(putWall) && Number.isFinite(callWall)) {
-      return Math.round(((putWall + callWall) / 2) * 100) / 100;
-    }
-    return Number.isFinite(maxPain) ? maxPain : null;
-  })();
+  // Same max-pain / wall / gamma-flip math as the options recommendation engine.
+  const { putWall, callWall, maxPain, gammaFlip } = computeOptionsStructure(contracts, spot);
 
   const investor = buildInvestorRecommendationScorecard({
     horizon,
@@ -5576,14 +5684,7 @@ async function buildOptionsRecommendationForSymbol(symbol, options = {}) {
     maxExpiries: 10
   });
 
-  const [quoteSnap, quoteSummary] = await Promise.all([
-    withTimeout(yahooFinanceClient.quote(yahooSymbol), 7000, 'yf quote recommendation').catch(() => null),
-    withTimeout(
-      yahooFinanceClient.quoteSummary(yahooSymbol, { modules: ['calendarEvents'] }),
-      9000,
-      'yf quoteSummary recommendation'
-    ).catch(() => null)
-  ]);
+  const quoteSnap = await withTimeout(yahooFinanceClient.quote(yahooSymbol), 7000, 'yf quote recommendation').catch(() => null);
 
   if (!Array.isArray(contracts) || contracts.length === 0) {
     throw new Error(`Unable to build recommendation inputs for ${normalized}`);
@@ -5608,15 +5709,10 @@ async function buildOptionsRecommendationForSymbol(symbol, options = {}) {
 
   const scorecard = buildOptionsRecommendationScorecard({
     symbol: normalized,
-    spotPrice: quotePrice,
+    spotPrice: safe(quoteSnap?.regularMarketPrice) ?? quotePrice,
     contracts,
     historicalCloses: closes,
-    riskMode,
-    marketContext: {
-      low52W: safe(quoteSnap?.fiftyTwoWeekLow),
-      earningsDate: quoteSummary?.calendarEvents?.earnings?.earningsDate?.[0] || null,
-      averageInsiderPrice: null
-    }
+    riskMode
   });
 
   return {
@@ -5744,11 +5840,6 @@ function average(values) {
   return vals.reduce((s, v) => s + v, 0) / vals.length;
 }
 
-function clampNumber(n, min, max) {
-  if (!Number.isFinite(n)) return null;
-  return Math.max(min, Math.min(max, n));
-}
-
 function getOpportunityStockPool() {
   const out = [];
   const seen = new Set();
@@ -5792,65 +5883,30 @@ function getOpportunityUniverse(assetType) {
   return OPPORTUNITIES_SECTOR_POOL.map((s) => ({ symbol: s.symbol, assetType: 'Sector', companyName: s.name }));
 }
 
-function buildIvRankFromChain(chain, spotPrice) {
-  const calls = Array.isArray(chain?.calls) ? chain.calls : [];
-  const puts = Array.isArray(chain?.puts) ? chain.puts : [];
-  const contracts = [...calls, ...puts];
-  const ivVals = contracts
-    .map((c) => safe(c?.impliedVolatility))
-    .filter((v) => Number.isFinite(v) && v > 0);
-  if (!ivVals.length) return { ivRank: null, impliedVolatilityPct: null, ivDataQuality: 'missing' };
-
-  const minIv = Math.min(...ivVals);
-  const maxIv = Math.max(...ivVals);
-  const spot = safe(spotPrice);
-  let atmIv = average(ivVals);
-
-  if (Number.isFinite(spot)) {
-    const ranked = contracts
-      .map((c) => ({ strike: safe(c?.strike), iv: safe(c?.impliedVolatility) }))
-      .filter((x) => Number.isFinite(x.strike) && Number.isFinite(x.iv) && x.iv > 0)
-      .sort((a, b) => Math.abs(a.strike - spot) - Math.abs(b.strike - spot));
-    if (ranked.length) {
-      atmIv = ranked[0].iv;
-    }
-  }
-
-  if (!Number.isFinite(atmIv) || !Number.isFinite(minIv) || !Number.isFinite(maxIv)) {
-    return { ivRank: null, impliedVolatilityPct: null, ivDataQuality: 'missing' };
-  }
-
-  const impliedVolatilityPct = atmIv * 100;
-  // Treat extremely small absolute IV as invalid feed artifact for scanner logic.
-  // This prevents "IV 0.0%" rows from generating options strategy guidance.
-  if (impliedVolatilityPct <= 0.5) {
-    return { ivRank: null, impliedVolatilityPct: null, ivDataQuality: 'invalid_zero_like' };
-  }
-
-  const ivRange = maxIv - minIv;
-  if (ivRange < 0.02) {
-    return {
-      ivRank: null,
-      impliedVolatilityPct,
-      ivDataQuality: 'compressed_range'
-    };
-  }
-
-  return {
-    ivRank: clampNumber(((atmIv - minIv) / ivRange) * 100, 0, 100),
-    impliedVolatilityPct,
-    ivDataQuality: 'ok'
-  };
+function opportunityAtmIv(chain, spot) {
+  if (!Number.isFinite(spot) || spot <= 0) return null;
+  const closest = [chain?.calls, chain?.puts].flatMap((side) => {
+    if (!Array.isArray(side)) return [];
+    const quoted = side.map((contract) => ({
+      strike: safe(contract.strike), iv: safe(contract.impliedVolatility),
+      bid: safe(contract.bid), ask: safe(contract.ask)
+    })).filter(({ strike, iv, bid, ask }) => Number.isFinite(strike) && Math.abs(strike - spot) <= spot * 0.05
+      && Number.isFinite(iv) && iv >= 0.05 && iv <= 2
+      && Number.isFinite(bid) && bid > 0 && Number.isFinite(ask) && ask >= bid);
+    quoted.sort((a, b) => Math.abs(a.strike - spot) - Math.abs(b.strike - spot));
+    return quoted.length ? [quoted[0].iv * 100] : [];
+  });
+  return average(closest);
 }
 
-async function buildOpportunityMetrics(asset, spyReturn20) {
+async function buildOpportunityMetrics(asset, benchmark) {
   const symbol = String(asset?.symbol || '').toUpperCase();
   const yahooSymbol = normalizeSymbolForYahoo(symbol);
   const [quote, chartPayload, optionsSnap] = await Promise.all([
     withTimeout(yahooFinanceClient.quote(yahooSymbol), 8000, 'opportunities quote').catch(() => null),
     withTimeout(
       yahooFinanceClient.chart(yahooSymbol, {
-        period1: addDaysIso(isoDateLocal(new Date()), -300),
+        period1: addDaysIso(isoDateLocal(new Date()), -365),
         period2: isoDateLocal(new Date()),
         interval: '1d'
       }),
@@ -5860,9 +5916,11 @@ async function buildOpportunityMetrics(asset, spyReturn20) {
     fetchNearestOptionsSnapshot(symbol).catch(() => null)
   ]);
 
-  const closes = Array.isArray(chartPayload?.quotes)
-    ? chartPayload.quotes.map((q) => safe(q?.close)).filter((v) => Number.isFinite(v) && v > 0)
-    : [];
+  const bars = (chartPayload?.quotes || []).map((bar) => ({
+    date: isoDateOnly(bar.date), close: safe(bar.close)
+  })).filter(({ date, close }) => date && Number.isFinite(close) && close > 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const closes = bars.map(({ close }) => close);
 
   const price = safe(quote?.regularMarketPrice)
     ?? safe(quote?.postMarketPrice)
@@ -5870,31 +5928,23 @@ async function buildOpportunityMetrics(asset, spyReturn20) {
     ?? safe(optionsSnap?.quotePrice)
     ?? null;
 
-  const sma50 = average(closes.slice(-50));
-  const sma200 = average(closes.slice(-200));
+  const sma50 = closes.length >= 50 ? average(closes.slice(-50)) : null;
+  const sma200 = closes.length >= 200 ? average(closes.slice(-200)) : null;
   const rsi = computeRsi(closes, 14);
   const low20 = closes.length >= 20 ? Math.min(...closes.slice(-20)) : null;
   const high20 = closes.length >= 20 ? Math.max(...closes.slice(-20)) : null;
   const return20 = closes.length >= 21
     ? (((closes[closes.length - 1] - closes[closes.length - 21]) / closes[closes.length - 21]) * 100)
     : null;
-  const relStrength20 = Number.isFinite(return20) && Number.isFinite(spyReturn20)
-    ? (return20 - spyReturn20)
-    : null;
+  const returnWindow = closes.length >= 21 ? `${bars.at(-21).date}/${bars.at(-1).date}` : null;
+  const relStrength20 = returnWindow && returnWindow === benchmark?.returnWindow
+    ? return20 - benchmark.return20 : null;
 
-  const isNearSupport = Number.isFinite(price) && Number.isFinite(low20) ? price <= low20 * 1.03 : false;
-  const isNearResistance = Number.isFinite(price) && Number.isFinite(high20) ? price >= high20 * 0.97 : false;
-  const m200Trend = Number.isFinite(price) && Number.isFinite(sma200) && price >= sma200 ? 'Bullish' : 'Bearish';
-  const ivSnapshot = buildIvRankFromChain(optionsSnap?.chain, price);
-  const ivRank = ivSnapshot?.ivRank;
-  const optionsDataReliable = ivSnapshot?.ivDataQuality === 'ok' && Number.isFinite(ivSnapshot?.impliedVolatilityPct);
-  const executionVehicle = optionsDataReliable
-    ? 'Options + Equity'
-    : 'Pure Equity Only (No Options Data Available)';
-
-  if (asset?.assetType === 'Stock' && !optionsDataReliable) {
-    console.warn(`[Opportunities] ${symbol}: options IV data unavailable (${ivSnapshot?.ivDataQuality || 'missing'})`);
-  }
+  const isNearSupport = Number.isFinite(price) && Number.isFinite(low20) && Math.abs(price / low20 - 1) <= 0.03;
+  const isNearResistance = Number.isFinite(price) && Number.isFinite(high20) && Math.abs(price / high20 - 1) <= 0.03;
+  const m200Trend = Number.isFinite(price) && Number.isFinite(sma200)
+    ? (price >= sma200 ? 'Bullish' : 'Bearish') : null;
+  const impliedVolatilityPct = opportunityAtmIv(optionsSnap?.chain, price);
 
   return {
     ticker: symbol,
@@ -5903,10 +5953,8 @@ async function buildOpportunityMetrics(asset, spyReturn20) {
     quoteType: String(quote?.quoteType || '').toUpperCase(),
     marketCap: safe(quote?.marketCap),
     currentPrice: price,
-    ivRank,
-    impliedVolatilityPct: ivSnapshot?.impliedVolatilityPct ?? null,
-    ivDataQuality: ivSnapshot?.ivDataQuality || 'missing',
-    executionVehicle,
+    impliedVolatilityPct,
+    ivDataQuality: impliedVolatilityPct == null ? 'missing' : 'quoted_atm',
     rsi,
     volume: safe(quote?.regularMarketVolume),
     isNearSupport,
@@ -5915,156 +5963,8 @@ async function buildOpportunityMetrics(asset, spyReturn20) {
     sma50,
     sma200,
     return20,
+    returnWindow,
     relativeStrength20: relStrength20
-  };
-}
-
-function buildOpportunityFromMetrics(m) {
-  const ivRankTxt = Number.isFinite(m.ivRank) ? `${m.ivRank.toFixed(1)}%` : 'N/A';
-  const ivAbsTxt = Number.isFinite(m.impliedVolatilityPct) ? `${m.impliedVolatilityPct.toFixed(1)}%` : 'N/A';
-  const rsiTxt = Number.isFinite(m.rsi) ? m.rsi.toFixed(1) : 'N/A';
-  const relTxt = Number.isFinite(m.relativeStrength20) ? `${m.relativeStrength20 >= 0 ? '+' : ''}${m.relativeStrength20.toFixed(1)}%` : 'N/A';
-  const noOptionsData = String(m.executionVehicle || '').startsWith('Pure Equity Only');
-  const lowIvForPremiumSell = Number.isFinite(m.ivRank) && m.ivRank < 15;
-  const highIvForPremiumSell = Number.isFinite(m.ivRank) && m.ivRank >= 50;
-  const sellStructureText = noOptionsData
-    ? 'Use equity-only risk actions (trim, hedge, or directional shares) because options data is unavailable.'
-    : (lowIvForPremiumSell
-      ? 'Favor short-delta debit structures (for example Bear Put Spreads) or equity trim/short instead of short-premium trades while volatility is compressed.'
-      : (highIvForPremiumSell
-        ? 'Favor credit-based, short-vega structures (for example credit spreads) while volatility is rich.'
-        : 'Use directional, defined-risk structures; avoid aggressive short-premium sizing when volatility is not elevated.'));
-
-  const ivDataNote = m.ivDataQuality && m.ivDataQuality !== 'ok'
-    ? ' Option-IV data quality is degraded; treat volatility-dependent setups cautiously.'
-    : '';
-
-  // Sector-first rotation rules.
-  if (m.assetType === 'Sector' && Number.isFinite(m.relativeStrength20)) {
-    if (m.relativeStrength20 >= 2 && Number.isFinite(m.rsi) && m.rsi < 72) {
-      return {
-        ...m,
-        action: 'Buy',
-        primaryReason: 'Relative strength rotation in favor of this sector',
-        technicalDetails: `20D relative strength vs SPY is ${relTxt} with RSI ${rsiTxt}. Rotation and trend structure support long exposure.`
-      };
-    }
-    if (m.relativeStrength20 <= -2 && Number.isFinite(m.rsi) && m.rsi <= 45) {
-      return {
-        ...m,
-        action: 'Sell',
-        primaryReason: 'Capital rotation away from this sector',
-        technicalDetails: `20D relative strength vs SPY is ${relTxt} and RSI is ${rsiTxt}. IVR ${ivRankTxt}, ATM IV ${ivAbsTxt}. Risk of continued underperformance is elevated. ${sellStructureText}${ivDataNote}`
-      };
-    }
-  }
-
-  if (Number.isFinite(m.ivRank) && m.ivRank >= 70 && m.isNearResistance) {
-    const label = m.assetType === 'Stock'
-      ? 'Elevated IV at overhead resistance'
-      : (m.assetType === 'ETF' ? 'High IV with macro resistance overhead' : 'High IV at sector ceiling');
-    return {
-      ...m,
-      action: 'Sell',
-      primaryReason: label,
-      technicalDetails: `IV Rank is ${ivRankTxt} and ATM IV is ${ivAbsTxt}; price is pressing resistance. ${sellStructureText}${ivDataNote}`
-    };
-  }
-
-  if (Number.isFinite(m.ivRank) && m.ivRank < 20 && m.isNearSupport && m.m200Trend === 'Bullish') {
-    const label = m.assetType === 'Stock'
-      ? 'Bullish support test with cheap option premiums'
-      : (m.assetType === 'ETF' ? 'Institutional support with compressed volatility' : 'Sector support with low volatility regime');
-    return {
-      ...m,
-      action: 'Buy',
-      primaryReason: label,
-      technicalDetails: noOptionsData
-        ? `Trend is ${m.m200Trend} and price is near support, but options IV data is unavailable. Prefer pure-equity accumulation with defined stop risk.${ivDataNote}`
-        : `IV Rank is ${ivRankTxt}, ATM IV is ${ivAbsTxt}, trend is ${m.m200Trend}, and price is near support. Favor debit-based/long-vega bullish entries while volatility is compressed.${ivDataNote}`
-    };
-  }
-
-  if (Number.isFinite(m.rsi) && m.rsi >= 75) {
-    return {
-      ...m,
-      action: 'Sell',
-      primaryReason: 'Extreme overbought momentum extension',
-      technicalDetails: `RSI is ${rsiTxt}, suggesting stretched momentum. IVR ${ivRankTxt}, ATM IV ${ivAbsTxt}. Mean-reversion probability is elevated. ${sellStructureText}${ivDataNote}`
-    };
-  }
-
-  if (Number.isFinite(m.rsi) && m.rsi <= 30 && m.m200Trend === 'Bullish') {
-    return {
-      ...m,
-      action: 'Buy',
-      primaryReason: 'Oversold pullback inside bullish trend',
-      technicalDetails: noOptionsData
-        ? `RSI is ${rsiTxt} while the 200D trend remains ${m.m200Trend}. Options data is unavailable; use pure-equity re-entry with defined stop risk.${ivDataNote}`
-        : `RSI is ${rsiTxt} while the 200D trend remains ${m.m200Trend}. Pullback offers risk-defined re-entry opportunity.`
-    };
-  }
-
-  return {
-    ...m,
-    action: 'Hold',
-    primaryReason: 'No high-conviction trigger',
-    technicalDetails: 'Current metrics do not meet strict buy/sell rule thresholds.'
-  };
-}
-
-function buildStockFallbackOpportunity(m) {
-  if (!m || m.assetType !== 'Stock') return null;
-  const rsi = Number(m.rsi);
-  const rel = Number(m.relativeStrength20);
-  const iv = Number(m.ivRank);
-  const ivAbs = Number(m.impliedVolatilityPct);
-  const noOptionsData = String(m.executionVehicle || '').startsWith('Pure Equity Only');
-  const trendBull = String(m.m200Trend || '') === 'Bullish';
-  const trendBear = String(m.m200Trend || '') === 'Bearish';
-
-  const buyBias =
-    (Number.isFinite(rsi) ? (50 - rsi) : 0) +
-    (trendBull ? 8 : 0) +
-    (Number.isFinite(rel) ? (Math.max(-6, Math.min(6, rel)) * 1.5) : 0);
-
-  const sellBias =
-    (Number.isFinite(rsi) ? (rsi - 50) : 0) +
-    (trendBear ? 8 : 0) +
-    (Number.isFinite(rel) ? (Math.max(-6, Math.min(6, -rel)) * 1.5) : 0);
-
-  const isBuy = buyBias >= sellBias;
-  const action = isBuy ? 'Buy' : 'Sell';
-  const ivTxt = Number.isFinite(iv) ? `${iv.toFixed(1)}%` : 'N/A';
-  const ivAbsTxt = Number.isFinite(ivAbs) ? `${ivAbs.toFixed(1)}%` : 'N/A';
-  const rsiTxt = Number.isFinite(rsi) ? rsi.toFixed(1) : 'N/A';
-  const relTxt = Number.isFinite(rel) ? `${rel >= 0 ? '+' : ''}${rel.toFixed(1)}%` : 'N/A';
-
-  if (isBuy) {
-    return {
-      ...m,
-      action,
-      primaryReason: 'Momentum/trend composite buy setup',
-      technicalDetails: noOptionsData
-        ? `Fallback signal: RSI ${rsiTxt}, 20D relative strength vs SPY ${relTxt}, trend ${m.m200Trend || 'N/A'}. Options data unavailable; use pure-equity, defined-risk entries.`
-        : `Fallback signal: RSI ${rsiTxt}, 20D relative strength vs SPY ${relTxt}, trend ${m.m200Trend || 'N/A'}, IV Rank ${ivTxt}, ATM IV ${ivAbsTxt}. Favor debit-based, defined-risk entries.`,
-      _fallbackScore: buyBias
-    };
-  }
-
-  const lowIv = Number.isFinite(iv) && iv < 15;
-  const sellGuidance = lowIv
-    ? 'Prefer short-delta debit structures or equity trim/short over short-premium when volatility is compressed.'
-    : 'Premium-selling setups can be considered when volatility is sufficiently rich.';
-
-  return {
-    ...m,
-    action,
-    primaryReason: 'Momentum/trend composite sell setup',
-    technicalDetails: noOptionsData
-      ? `Fallback signal: RSI ${rsiTxt}, 20D relative strength vs SPY ${relTxt}, trend ${m.m200Trend || 'N/A'}. Options data unavailable; use pure-equity trim/hedge logic.`
-      : `Fallback signal: RSI ${rsiTxt}, 20D relative strength vs SPY ${relTxt}, trend ${m.m200Trend || 'N/A'}, IV Rank ${ivTxt}, ATM IV ${ivAbsTxt}. ${sellGuidance}`,
-    _fallbackScore: sellBias
   };
 }
 
@@ -6073,12 +5973,14 @@ app.get('/api/opportunities', async (req, res) => {
   const limit = Math.max(5, Math.min(60, Number(req.query.limit) || 30));
 
   const cached = opportunitiesCache[assetType];
-  if (cached && cached.expiresAt > Date.now() && Array.isArray(cached.items) && cached.items.length > 0) {
+  if (cached && cached.expiresAt > Date.now() && Array.isArray(cached.items)) {
     return res.json({
       assetType,
       updatedAt: cached.updatedAt,
       fromCache: true,
-      items: cached.items.slice(0, limit)
+      coverage: cached.coverage,
+      items: cached.items.slice(0, limit),
+      screenedItems: cached.screenedItems.slice(0, limit)
     });
   }
 
@@ -6090,10 +5992,9 @@ app.get('/api/opportunities', async (req, res) => {
 
     const spyBase = await buildOpportunityMetrics({ symbol: 'SPY', companyName: 'SPY', assetType: 'ETF' }, null)
       .catch(() => null);
-    const spyReturn20 = Number.isFinite(spyBase?.return20) ? spyBase.return20 : null;
 
     const settled = await Promise.allSettled(
-      universe.map((asset) => buildOpportunityMetrics(asset, spyReturn20))
+      universe.map((asset) => buildOpportunityMetrics(asset, spyBase))
     );
 
     let allMetrics = settled
@@ -6112,41 +6013,18 @@ app.get('/api/opportunities', async (req, res) => {
       });
     }
 
-    const evaluated = allMetrics
-      .map((m) => buildOpportunityFromMetrics(m))
-      .filter((x) => x && (x.action === 'Buy' || x.action === 'Sell'))
-      .sort((a, b) => {
-        const aIv = Number.isFinite(a.ivRank) ? a.ivRank : -1;
-        const bIv = Number.isFinite(b.ivRank) ? b.ivRank : -1;
-        if (bIv !== aIv) return bIv - aIv;
-        return (Number(b.volume) || 0) - (Number(a.volume) || 0);
-      });
+    const usable = allMetrics.filter((item) => Number.isFinite(item.currentPrice)
+      && item.currentPrice > 0 && Number.isFinite(item.rsi));
+    if (!usable.length) return res.status(503).json({ error: 'Quotes or price history are unavailable for this screen.' });
+    const coverage = { evaluated: usable.length, universe: universe.length };
 
-    // Stocks can be sparse with strict triggers; backfill with top composite signals.
-    if (assetType === 'stocks' && evaluated.length < 5) {
-      const seen = new Set(evaluated.map((x) => String(x.ticker || '').toUpperCase()));
-      const coreStocks = new Set(OPPORTUNITIES_STOCK_FALLBACK.map((s) => String(s).toUpperCase()));
-      const fallback = allMetrics
-        .filter((m) => !seen.has(String(m.ticker || '').toUpperCase()))
-        .map((m) => buildStockFallbackOpportunity(m))
-        .filter(Boolean)
-        .sort((a, b) => {
-          const aBase = Number(a._fallbackScore) || 0;
-          const bBase = Number(b._fallbackScore) || 0;
-          const aBoost = coreStocks.has(String(a.ticker || '').toUpperCase()) ? 4 : 0;
-          const bBoost = coreStocks.has(String(b.ticker || '').toUpperCase()) ? 4 : 0;
-          return (bBase + bBoost) - (aBase + aBoost);
-        })
-        .slice(0, 5 - evaluated.length)
-        .map((x) => {
-          const out = { ...x };
-          delete out._fallbackScore;
-          return out;
-        });
-      evaluated.push(...fallback);
-    }
+    const actionOrder = { Buy: 0, Sell: 1, Watch: 2 };
+    const evaluated = usable.map(evaluateOpportunity).filter(Boolean)
+      .sort((a, b) => actionOrder[a.action] - actionOrder[b.action]
+        || (assetType === 'sectors' ? Math.abs(b.relativeStrength20 ?? 0) - Math.abs(a.relativeStrength20 ?? 0) : 0)
+        || (b.volume ?? 0) - (a.volume ?? 0) || a.ticker.localeCompare(b.ticker));
 
-    const items = evaluated.slice(0, limit).map((o) => ({
+    const toRow = (o) => ({
       ticker: o.ticker,
       companyName: o.companyName,
       action: o.action,
@@ -6154,27 +6032,42 @@ app.get('/api/opportunities', async (req, res) => {
       technicalDetails: o.technicalDetails,
       currentPrice: o.currentPrice,
       marketCap: o.marketCap,
-      ivRank: o.ivRank,
+      ivRank: null,
       impliedVolatilityPct: o.impliedVolatilityPct,
       ivDataQuality: o.ivDataQuality,
-      executionVehicle: o.executionVehicle,
       rsi: o.rsi,
       assetType: o.assetType,
       m200Trend: o.m200Trend,
       relativeStrength20: o.relativeStrength20
-    }));
+    });
+    const items = evaluated.map(toRow);
+    const screenedItems = items.length === 0 && assetType !== 'sectors'
+      ? usable.slice().sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0) || a.ticker.localeCompare(b.ticker))
+        .map((row) => toRow({
+          ...row,
+          action: 'No setup',
+          primaryReason: row.companyName,
+          technicalDetails: Number.isFinite(row.sma200)
+            ? '200-day average $' + row.sma200.toFixed(2)
+            : '200-day average unavailable'
+        }))
+      : [];
 
     opportunitiesCache[assetType] = {
       updatedAt: Date.now(),
       expiresAt: Date.now() + OPPORTUNITIES_CACHE_TTL_MS,
-      items
+      coverage,
+      items,
+      screenedItems
     };
 
     return res.json({
       assetType,
       updatedAt: opportunitiesCache[assetType].updatedAt,
       fromCache: false,
-      items
+      coverage,
+      items: items.slice(0, limit),
+      screenedItems: screenedItems.slice(0, limit)
     });
   } catch (err) {
     return res.status(500).json({
@@ -6300,6 +6193,133 @@ app.get('/api/options/:symbol', async (req, res) => {
     });
   } finally {
     tickerOptionsRefreshPromises.delete(symbol);
+  }
+});
+
+const technicalPatternCache = new Map();
+const technicalPatternInFlight = new Map();
+let technicalBenchmark = null;
+let marketScanAttempt = null;
+
+app.get('/api/market-scan', async (_req, res) => {
+  try {
+    const report = await readMarketScan();
+    if (!report) return res.status(404).json({ error: 'No market scan report is available yet' });
+    if (!Array.isArray(report.confirmationSessions) || report.confirmationSessions.length !== 4) {
+      return res.status(409).json({ error: 'The saved market scan predates the four-session filter; run a new scan.' });
+    }
+    const { catalog, ...summary } = report;
+    return res.json({ ...summary, setups: Array.isArray(catalog) ? expandMarketScanCatalog(catalog) : null,
+      latestAttempt: marketScanAttempt });
+  } catch (error) {
+    console.error('[MarketScan] Unable to read report:', error.message || error);
+    return res.status(500).json({ error: 'Unable to read the market scan report' });
+  }
+});
+
+app.get('/api/market-scan/history/:symbol', async (req, res) => {
+  try {
+    const report = await readMarketScan();
+    const history = await readMarketScanHistory(String(req.params.symbol).toUpperCase());
+    if (!report || !history) return res.status(404).json({ error: 'Cached price history is unavailable.' });
+    if (req.query.asOf !== report.asOf) return res.status(409).json({ error: 'Refresh the scan before opening this chart.' });
+    const bars = history.filter((bar) => bar.date <= report.asOf);
+    const snapshot = new Date(report.generatedAt);
+    const analysis = analyzeTechnicalPatterns(bars, snapshot, { sessionDates: report.confirmationSessions });
+    const setup = analysis.patterns.find((item) => item.pattern === req.query.pattern && item.timeframe === req.query.timeframe
+      && item.startDate === req.query.start && item.endDate === req.query.end
+      && (item.confirmationDate || '') === req.query.confirmation && String(item.trigger) === req.query.trigger);
+    if (!setup) return res.status(404).json({ error: 'The saved pattern could not be reproduced from cached prices.' });
+    const chartBars = setup.timeframe === 'weekly' ? weeklyBars(bars, snapshot) : bars;
+    const first = chartBars.findIndex((bar) => bar.date === setup.startDate);
+    return res.json({ pivots: setup.pivots, bars: chartBars.slice(Math.max(0, first - 8)).map(({ date, open, high, low, close }) =>
+      ({ date, open, high, low, close })) });
+  } catch (error) {
+    console.error('[MarketScan] Unable to read chart:', error.message || error);
+    return res.status(500).json({ error: 'Unable to load the price chart.' });
+  }
+});
+
+app.get('/api/market-scan.pdf', async (_req, res) => {
+  try {
+    const report = await readMarketScan();
+    if (!report) return res.status(404).json({ error: 'No market scan report is available yet' });
+    const pdf = await renderMarketScanPdf(report);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="market-scan-${report.asOf}.pdf"`);
+    return res.send(pdf);
+  } catch (error) {
+    console.error('[MarketScan] PDF generation failed:', error.message || error);
+    return res.status(500).json({ error: 'Unable to generate the market scan PDF' });
+  }
+});
+
+async function getTechnicalPatterns(symbol) {
+  const cached = technicalPatternCache.get(symbol);
+  if (cached && cached.expiresAt > Date.now()) return cached.result;
+  if (technicalPatternInFlight.has(symbol)) return technicalPatternInFlight.get(symbol);
+  const request = (async () => {
+    const now = new Date();
+    const { bars, skippedBars } = await withTimeout(
+      fetchDailyBars(yahooFinanceClient, symbol, fiveYearsAgo(now), now), 20000, 'technical pattern chart'
+    );
+    let relativeStrength = null;
+    let benchmarkStatus = 'ok';
+    let benchmarkBars = null;
+    try {
+      if (symbol === 'SPY') {
+        benchmarkBars = bars;
+        relativeStrength = relativeStrength20(bars, bars);
+      } else {
+        if (!technicalBenchmark || technicalBenchmark.expiresAt <= Date.now()) {
+          const benchmark = await withTimeout(fetchDailyBars(yahooFinanceClient, 'SPY', fiveYearsAgo(now), now),
+            20000, 'technical pattern benchmark');
+          technicalBenchmark = { bars: benchmark.bars, expiresAt: Date.now() + 15 * 60 * 1000 };
+        }
+        benchmarkBars = technicalBenchmark.bars;
+        relativeStrength = relativeStrength20(bars, technicalBenchmark.bars);
+      }
+      if (relativeStrength == null) benchmarkStatus = 'insufficient_or_misaligned_data';
+    } catch (error) {
+      benchmarkStatus = 'unavailable';
+      console.error('[TechnicalPatterns] SPY benchmark unavailable:', error.message || error);
+    }
+    const confirmationFreshnessStatus = benchmarkBars?.length >= 4
+      && benchmarkBars.at(-1).date === bars.at(-1)?.date ? 'ok' : 'unavailable';
+    const sessionDates = confirmationFreshnessStatus === 'ok'
+      ? benchmarkBars.slice(-4).map((bar) => bar.date) : [];
+    const result = {
+      symbol,
+      source: 'Yahoo Finance daily chart',
+      dataNote: 'Daily prices as provided by Yahoo; historical revisions and missing bars can affect patterns.',
+      skippedBars,
+      relativeStrength20: relativeStrength,
+      benchmarkStatus,
+      confirmationFreshnessStatus,
+      ...analyzeTechnicalPatterns(bars, now, { sessionDates })
+    };
+    technicalPatternCache.set(symbol, { result, expiresAt: Date.now() + 15 * 60 * 1000 });
+    if (technicalPatternCache.size > 512) technicalPatternCache.delete(technicalPatternCache.keys().next().value);
+    return result;
+  })();
+  technicalPatternInFlight.set(symbol, request);
+  try {
+    return await request;
+  } finally {
+    technicalPatternInFlight.delete(symbol);
+  }
+}
+
+app.get('/api/technical-patterns/:symbol', async (req, res) => {
+  const symbol = String(req.params.symbol || '').toUpperCase();
+  if (!/^[A-Z0-9][A-Z0-9.-]{0,11}$/.test(symbol)) {
+    return res.status(400).json({ error: 'Invalid ticker symbol' });
+  }
+  try {
+    return res.json(await getTechnicalPatterns(symbol));
+  } catch (error) {
+    console.error(`[TechnicalPatterns] ${symbol}:`, error.message || error);
+    return res.status(502).json({ error: 'Unable to analyze technical patterns for this symbol' });
   }
 });
 
@@ -6672,6 +6692,29 @@ app.get('/', async (_req, res) => {
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
   console.log(`Stock tracker API listening on http://localhost:${PORT}`);
+  if (process.env.MARKET_SCAN_SCHEDULE_ENABLED === '1') {
+    let lastAttempt = '';
+    const checkScan = async () => {
+      const now = new Date();
+      const central = getTimeInCentral(now);
+      const today = isoDateInCentral(now);
+      if (['Saturday', 'Sunday'].includes(central.weekday) || central.hour < 19 || lastAttempt === today) return;
+      lastAttempt = today;
+      try {
+        const existing = await readMarketScan();
+        if (existing?.asOf === today) return;
+        marketScanAttempt = { at: now.toISOString(), status: 'running' };
+        const report = await runMarketScan({ now, sessionDate: today });
+        marketScanAttempt = { at: new Date().toISOString(), status: report.skipped ? 'skipped' : 'success' };
+        if (report.skipped) console.log(`[MarketScan] ${report.reason}`);
+      } catch (error) {
+        marketScanAttempt = { at: new Date().toISOString(), status: 'failed' };
+        console.error('[MarketScan] Scheduled scan failed:', error.message || error);
+      }
+    };
+    checkScan().catch((error) => console.error('[MarketScan] Scheduler failed:', error.message || error));
+    setInterval(() => checkScan().catch((error) => console.error('[MarketScan] Scheduler failed:', error.message || error)), 60 * 1000);
+  }
   (async () => {
     try {
       await cosmos.initCosmos();
@@ -6742,9 +6785,10 @@ app.listen(PORT, () => {
 
                     // Prewarm the week after the promoted week (so Next Week is ready)
                     try {
-                      const promotedMonday = new Date(nextWeekEarningsCache.weekStart ? new Date(nextWeekEarningsCache.weekStart) : new Date());
-                      promotedMonday.setDate(promotedMonday.getDate() + 7);
-                      const twoWeeksStartIso = isoDateLocal(promotedMonday);
+                      const promotedStartIso = nextWeekEarningsCache.weekStart || isoDateLocal(getTargetWeekStart(new Date()));
+                      const twoWeeksStartIso = addDaysIso(promotedStartIso, 7);
+                      const [ty, tm, td] = twoWeeksStartIso.split('-').map(Number);
+                      const promotedMonday = new Date(ty, tm - 1, td);
                       const range2 = getWeekRangeFromStart(promotedMonday);
                       const rawRows2 = await fetchFinnhubEarningsCalendar(range2.fromIso, range2.toIso).catch(() => []);
                       const byDay2 = rawRows2.length > 0

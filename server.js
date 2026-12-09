@@ -4963,10 +4963,10 @@ async function buildInvestorRecommendationForSymbol(symbol, options = {}) {
     ?? safe(summary?.financialData?.targetMeanPrice)
     ?? safe(summary?.financialData?.targetMeanPrice?.raw)
     ?? null;
-  // Sector benchmarks are forward P/Es, so compare like with like (forward first).
+  // Compare forward P/E with the forward benchmark.
   const peRaw = safe(quote?.forwardPE)
     ?? safe(summary?.defaultKeyStatistics?.forwardPE)
-    ?? safe(quote?.trailingPE)
+    ?? safe(summary?.defaultKeyStatistics?.forwardPE?.raw)
     ?? null;
   const peRatio = Number.isFinite(peRaw) && peRaw > 0 ? peRaw : null;
   const industryPeAvg = await getSectorForwardPe(summary?.assetProfile?.sector);

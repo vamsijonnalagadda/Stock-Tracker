@@ -22,6 +22,15 @@ test('oversold conditions and favorable valuation do not override a weak trend',
   assert.deepEqual(Object.values(result.timeline).map(({ verdict }) => verdict), ['WATCH', 'WATCH', 'WATCH']);
 });
 
+test('overbought RSI is shown without triggering a tactical sell on its own', () => {
+  const input = { spotPrice: 100, rsi14: 70, ema8: 98, fiftyDayEma: 99 };
+  const { timeline: { short } } = buildInvestorRecommendationScorecard(input);
+  assert.equal(short.verdict, 'HOLD');
+  assert.match(short.evidence, /RSI 70 \(overbought\)/);
+  assert.equal(buildInvestorRecommendationScorecard({ ...input, gammaFlip: 105 }).timeline.short.verdict, 'SELL');
+  assert.equal(buildInvestorRecommendationScorecard({ ...input, gammaFlip: 95, ema8: 101 }).timeline.short.verdict, 'BUY');
+});
+
 test('realized volatility without quoted near-the-money IV cannot trigger a trade', () => {
   const expiry = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
   const contracts = [80, 100, 120].map((strike) => ({

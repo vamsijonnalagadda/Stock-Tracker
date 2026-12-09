@@ -48,11 +48,11 @@ function horizonVerdict(data) {
     || (Number.isFinite(ema8) && Number.isFinite(ema50) && ema8 < ema50);
   if (oversold && (belowFlip || weakTrend)) {
     short = { verdict: 'WATCH', allocation: 'Wait for a reversal', targetZone: 'Oversold with weak momentum' };
-  } else if (overbought || belowFlip) {
+  } else if (belowFlip) {
     short = {
       verdict: 'SELL',
       allocation: 'Reduce Tactical Units',
-      targetZone: Number.isFinite(gammaFlip) ? `Gamma pivot ${priceLabel(gammaFlip)}` : 'No gamma pivot available'
+      targetZone: `Below the estimated gamma pivot at ${priceLabel(gammaFlip)}`
     };
   } else if ((oversold && Number.isFinite(ema8) && spot >= ema8) || uptrendAboveFlip) {
     short = {
@@ -93,7 +93,7 @@ function horizonVerdict(data) {
   } else if (fundamentallyElite && Number.isFinite(spot) && Number.isFinite(ema200) && spot <= ema200 * 1.08) {
     long = {
       verdict: 'BUY',
-      allocation: 'Heavy Overweight',
+      allocation: 'Fundamentals screen passed',
       targetZone: `Current quote ${priceLabel(spot)}`
     };
   } else if (fundamentallyElite && Number.isFinite(spot) && Number.isFinite(ema200) && spot > ema200 * 1.15) {
@@ -110,9 +110,9 @@ function horizonVerdict(data) {
     };
   }
 
-  short.evidence = `RSI ${round(rsi, 1) ?? 'unavailable'} · Gamma pivot ${priceLabel(gammaFlip)} · 8-day EMA ${priceLabel(ema8)} · 50-day EMA ${priceLabel(ema50)}`;
+  short.evidence = `RSI ${round(rsi, 1) ?? 'unavailable'}${overbought ? ' (overbought)' : ''} · Gamma pivot ${priceLabel(gammaFlip)} · 8-day EMA ${priceLabel(ema8)} · 50-day EMA ${priceLabel(ema50)}`;
   medium.evidence = `Analyst target ${priceLabel(analystTarget)} · Options max pain ${priceLabel(maxPain)} · Put wall ${priceLabel(putWall)}`;
-  long.evidence = `Revenue growth ${Number.isFinite(yoyGrowth) ? round(yoyGrowth, 1) + '%' : 'unavailable'} · P/E ${peOk ? round(pe) : 'unavailable'} · Sector P/E ${hasBenchmark ? round(industryPe) : 'unavailable'} · 200-day EMA ${priceLabel(ema200)}`;
+  long.evidence = `Revenue growth ${Number.isFinite(yoyGrowth) ? round(yoyGrowth, 1) + '%' : 'unavailable'} · Forward P/E ${peOk ? round(pe) : 'unavailable'} · Benchmark forward P/E ${hasBenchmark ? round(industryPe) : 'unavailable'} · 200-day EMA ${priceLabel(ema200)}`;
   const summaryReason = `Short-term momentum is ${short.verdict.toLowerCase()}, medium-term valuation is ${medium.verdict.toLowerCase()}, and the long-term view is ${long.verdict.toLowerCase()}. The entry guidance below uses the long-term view when All is selected.`;
   return { short, medium, long, summaryReason };
 }

@@ -16,6 +16,18 @@
     }
 
     .page { width: 100%; max-width: none; margin: 0; }
+    .site-header { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; margin-bottom:12px; padding:10px 0; border-bottom:1px solid #1e293b; }
+    .site-brand, .site-nav { display:flex; align-items:center; gap:9px; }
+    .site-nav { margin-left:auto; flex-wrap:wrap; }
+    .site-nav a, .site-footer a { color:#a5c6ed; text-decoration:none; font-size:.81rem; }
+    .site-nav a:hover, .site-footer a:hover { text-decoration:underline; }
+    .site-header h1 { font-size:1.35rem; }
+    .site-mark { display:grid; place-items:center; width:30px; height:30px; border-radius:8px; background:#1d4ed8; color:#fff; font-size:0.72rem; font-weight:800; }
+    .site-footer { margin-top:20px; padding-top:10px; border-top:1px solid #1e293b; color:#94a3b8; font-size:0.75rem; }
+    .site-footer details { margin-top:8px; }
+    .site-footer summary { cursor:pointer; }
+    .watchlist-strip { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:0 0 10px; }
+    .watchlist-strip[hidden] { display:none; }
 
     /* ── Market Ticker Bar ── */
     .market-ticker-bar {
@@ -46,6 +58,33 @@
     .after-hours-value.down { color: #f87171; font-weight:700; }
     .pattern-breakout { color: #34d399; }
     .pattern-breakdown { color: #f87171; }
+    .scan-card-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; align-items:start; }
+    .scan-card { min-width:0; border:1px solid #28364a; border-radius:12px; background:#101826; }
+    .scan-card[open] { grid-column:1/-1; border-color:#475569; }
+    .scan-card.scan-card-bearish { border-color:#78404b; border-left:3px solid #f87171; }
+    .scan-card.scan-card-bullish { border-color:#2f675b; border-left:3px solid #34d399; }
+    .scan-card-summary { position:relative; display:grid; gap:5px; min-height:108px; padding:10px 24px 10px 10px; cursor:pointer; list-style:none; }
+    .scan-card-summary::-webkit-details-marker { display:none; }
+    .scan-card-summary::after { content:'+'; position:absolute; top:10px; right:10px; color:#94a3b8; }
+    .scan-card[open] > .scan-card-summary::after { content:'−'; }
+    .scan-card-summary:hover, .scan-card-summary:focus-visible { background:#192437; border-radius:12px; }
+    .scan-card-title { display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 7px; }
+    .scan-card-signal { font-size:0.73rem; font-weight:700; }
+    .scan-card-waiting { color:#fbbf24; }
+    .scan-card-pattern { font-size:0.82rem; line-height:1.2; }
+    .scan-card-meta, .scan-card-level { font-size:0.73rem; color:#a5b4c6; line-height:1.25; }
+    .scan-card-body { display:grid; gap:9px; padding:12px; border-top:1px solid #28364a; }
+    .scan-card-body summary { cursor:pointer; }
+    .scan-card-body > button { justify-self:start; }
+    .scan-explorer-toolbar { display:flex; align-items:flex-start; flex-wrap:wrap; gap:8px; margin:8px 0; }
+    .scan-filter-panel { flex:1 1 100%; }
+    .scan-filter-panel > summary { width:max-content; cursor:pointer; }
+    .scan-filter-controls { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin-top:8px; }
+    .scan-filter-controls label { display:grid; gap:3px; font-size:0.76rem; color:#a5b4c6; }
+    .scan-filter-controls select { max-width:100%; padding:5px; color:#e2e8f0; background:#0f1724; border:1px solid #334155; border-radius:6px; }
+    @media (max-width: 340px) { .scan-card-grid { grid-template-columns:1fr; } }
+    @media (min-width: 720px) { .scan-card-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+    @media (min-width: 1200px) { .scan-card-grid { grid-template-columns:repeat(5,minmax(0,1fr)); } }
     .after-hours-value.flat { color: #94a3b8; font-weight:700; }
     .mkt-sep { color: #1e293b; font-size: 0.9rem; user-select: none; }
     /* ── Market group pill buttons ── */
@@ -62,6 +101,28 @@
     .market-cell-label { color:#94a3b8; font-weight:700; font-size:0.76rem; min-width:60px; }
     .market-cell-price { color:#e2e8f0; font-weight:800; font-variant-numeric:tabular-nums; font-size:0.82rem; }
     .market-cell-chg { font-weight:700; font-size:0.76rem; min-width:70px; text-align:right; }
+    .quote-disclosure.market-row { display:block; min-width:0; }
+    .quote-disclosure > summary { display:flex; align-items:center; gap:8px; cursor:pointer; list-style:none; }
+    .quote-disclosure > summary::-webkit-details-marker, .stock-quote-info > summary::-webkit-details-marker { display:none; }
+    .quote-info-icon { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; color:#93c5fd; font-weight:400; }
+    .quote-details-content { margin-top:5px; color:#a5b4c6; font-size:0.75rem; line-height:1.45; }
+    .stock-quote-info { margin:4px 0 8px; }
+    .stock-quote-info > summary { display:inline-flex; align-items:center; cursor:pointer; color:#a5b4c6; font-size:0.78rem; list-style:none; }
+
+    .market-snapshot-summary, .market-group-select { display:none; }
+    @media (max-width: 680px) {
+      .market-snapshot { margin-bottom:12px; border:1px solid #1e293b; border-radius:12px; background:#0b1018; }
+      .market-snapshot-summary { display:list-item; padding:10px 12px; cursor:pointer; color:#cbd5e1; font-size:0.85rem; font-weight:650; }
+      .market-ticker-bar { display:block; padding:0 12px 8px; margin:0; border:0; background:transparent; }
+      .market-groups { display:none; }
+      .market-group-select { display:block; padding:5px 8px; max-width:100%; color:#e2e8f0; background:#111827; border:1px solid #334155; border-radius:8px; font:inherit; }
+      .market-ticker-bar .market-content-area { margin:4px 0 0; border:0; padding:0; gap:0; }
+      .market-ticker-bar .market-row { display:grid; grid-template-columns:minmax(0,1fr) auto 68px; width:100%; gap:8px; padding:7px 0; }
+      .market-ticker-bar .quote-disclosure.market-row { display:block; }
+      .market-ticker-bar .quote-disclosure > summary { display:grid; grid-template-columns:minmax(0,1fr) auto 68px; }
+      .market-ticker-bar .market-row + .market-row { border-top:1px solid #1e293b; border-radius:0; }
+      .market-ticker-bar .market-cell-label, .market-ticker-bar .market-cell-chg { min-width:0; }
+    }
 
     /* ── Search bar ── */
     .search-wrap { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 28px; }
@@ -227,6 +288,8 @@
       transition: border-color .18s, transform .15s;
     }
     .metric:hover { border-color: #334155; transform: translateY(-1px); }
+    .price-history-card { margin-bottom: 12px; }
+    .price-history-card:hover { transform: none; }
     .m-label { font-size: 0.7rem; font-weight: 600; color: #475569; text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 5px; }
     .m-value { font-size: 1rem; font-weight: 700; color: #f1f5f9; }
     .reason-hl {
@@ -361,42 +424,43 @@
       margin-bottom: 12px;
       padding: 10px 0;
     }
-    .headline-bar::before,
-    .headline-bar::after {
-      content: "";
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 64px;
-      z-index: 2;
-      pointer-events: none;
-    }
-    .headline-bar::before {
-      left: 0;
-      background: linear-gradient(90deg, #0b1018 0%, rgba(11, 16, 24, 0) 100%);
-    }
-    .headline-bar::after {
-      right: 0;
-      background: linear-gradient(270deg, #0b1018 0%, rgba(11, 16, 24, 0) 100%);
-    }
     .headline-track {
-      display: inline-flex;
-      gap: 28px;
+      display: flex;
+      width: max-content;
       white-space: nowrap;
-      padding-left: 100%;
       animation: headline-scroll 191.25s linear infinite;
-      will-change: transform;
+    }
+    .headline-group {
+      display: flex;
+      gap: 28px;
+      padding: 0 14px;
+    }
+    @keyframes headline-scroll {
+      from { transform: translateX(0); }
+      to { transform: translateX(-50%); }
+    }
+    .headline-bar:hover .headline-track { animation-play-state: paused; }
+    .headline-bar:focus-within { overflow-x: auto; }
+    .headline-bar:focus-within .headline-track { animation: none; }
+    .headline-bar:focus-within .headline-repeat { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .headline-bar { overflow-x: auto; }
+      .headline-track { animation: none; }
+      .headline-repeat { display: none; }
     }
     /* Controls and unified grid */
 
-    .headline-bar:hover .headline-track { animation-play-state: paused; }
+    .headline-item { flex: 0 0 auto; }
     .headline-item {
-      color: #cbd5e1;
-      font-size: 0.83rem;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
+      display:inline-flex;
+      align-items:baseline;
+      gap:8px;
+      color:#cbd5e1;
+      font-size:0.83rem;
+      text-decoration:none;
+      white-space:normal;
+      overflow-wrap:anywhere;
+      max-width:min(80vw, 550px);
     }
     .headline-item:hover { color: #e2e8f0; }
     .headline-source {
@@ -769,11 +833,6 @@
     .opp-action-pill.watch { color: #fde68a; background: rgba(245,158,11,0.12); border-color: #a16207; }
     .opp-symbol { color: #dbeafe; font-weight: 800; border: 0; background: none; padding: 2px; cursor: pointer; text-decoration: underline; }
 
-    @keyframes headline-scroll {
-      from { transform: translateX(0); }
-      to { transform: translateX(-100%); }
-    }
-
     .news-skeleton { display: grid; gap: 10px; }
     .news-skeleton-row {
       border: 1px solid #1e293b;
@@ -806,7 +865,7 @@
       .market-ticker-bar { padding: 8px 12px; }
       .market-group { padding: 6px 8px; }
       .mkt-item { font-size: 0.78rem; gap:6px }
-      .headline-track { gap: 18px; }
+      .headline-group { gap: 18px; }
       .price-big { font-size: 44px; }
     }
 
@@ -816,7 +875,7 @@
       .group-label { display:none; }
       .market-ticker-bar { padding: 6px 8px; }
       .mkt-item { font-size: 0.72rem; }
-      .headline-track { gap: 12px; }
+      .headline-group { gap: 12px; }
       .price-big { font-size: 36px; }
       .page { padding-left: 8px; padding-right: 8px; }
     }
@@ -824,10 +883,27 @@
 </head>
 <body>
 <div class="page">
+  <header class="site-header" id="top">
+    <div class="site-brand"><span class="site-mark" aria-hidden="true">ST</span><h1>Stock Tracker</h1></div>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="#ticker">Search</a><a href="#marketSnapshot">Markets</a>
+      <a href="#insightsStrip" id="navOpportunities">Opportunities</a>
+    </nav>
+  </header>
 
-  <div id="marketTickerBar" class="market-ticker-bar"></div>
+  <div class="search-wrap">
+    <input id="ticker" placeholder="Search with ticker or name eg: NVDA, Nvidia" autocomplete="off" spellcheck="false" />
+    <button id="fetchBtn">Search</button>
+  </div>
+  <div id="localWatchlist" class="watchlist-strip" aria-label="Watchlist" hidden></div>
+
+  <details id="marketSnapshot" class="market-snapshot" open>
+    <summary class="market-snapshot-summary">Market snapshot</summary>
+    <div id="marketTickerBar" class="market-ticker-bar"></div>
+  </details>
 
   <div class="headline-bar"><div id="overallHeadlines"></div></div>
+
 
   <div class="social-trending-strip hidden" id="insightsStrip">
     <div class="social-trending-head">
@@ -841,12 +917,13 @@
     </div>
   </div>
 
-  <div class="search-wrap">
-    <input id="ticker" placeholder="Search with ticker or name eg: NVDA, Nvidia" autocomplete="off" spellcheck="false" />
-    <button id="fetchBtn">Search</button>
-  </div>
-
   <div id="result"></div>
+  <footer class="site-footer"><a href="#top">Stock Tracker ↑</a>
+    <details><summary>About market data</summary>
+      <p>Chart and options data generally come from Yahoo Finance. Treasury yields come from the U.S. Treasury, technical ratings from TradingView, and social posts from Stocktwits.</p>
+      <p>Delays vary by provider and exchange. Tap Quote details for the source and available timestamp. Treasury yields are published daily. Watchlists are saved in this browser.</p>
+    </details>
+  </footer>
 
 </div>
 <script>
@@ -856,6 +933,11 @@
 
   let inFlight = false, _poll = null, _prevClose = null, _cur = '';
   let _currentTicker = '', _currentCompanyName = '', _newsLoadedFor = '', _newsLoading = false;
+  let _tickerPriceLevels = [], _tickerPrice = null;
+  let _tickerTechnicalData = null;
+  const tickerChartRanges = [['1d', '1 day'], ['1w', '1 week'], ['1m', '1 month'], ['3m', '3 months'],
+    ['6m', '6 months'], ['1y', '1 year'], ['2y', '2 years'], ['5y', '5 years']];
+  let _tickerChartData = new Map(), _tickerChartRequests = new Map(), _tickerChartRange = '3m';
   let _currentEarningsDate = null;
   let _recommendationLoadedFor = '';
   let _recommendationRiskMode = 'balanced';
@@ -884,7 +966,6 @@
   let _opportunitiesUpdatedAt = { stocks: 0, etfs: 0, sectors: 0 };
   const _opportunitiesLoading = new Set();
   const _opportunitiesErrors = {};
-  const _opportunitiesCoverage = {};
   const _opportunitiesScreened = {};
   let _opportunitiesSortKey = '';
   let _opportunitiesSortDir = 'asc';
@@ -993,8 +1074,8 @@
       const title = item.title || 'Untitled';
       const source = item.source || 'Unknown source';
       const time = item.relativeTime || 'Unknown time';
-      const url = item.url || '#';
-      return '<a class="news-item" href="'+url+'" target="_blank" rel="noopener noreferrer">'
+      const url = /^https?:\/\//i.test(item.url || '') ? item.url : '#';
+      return '<a class="news-item" href="'+escapeHtml(url)+'" target="_blank" rel="noopener noreferrer">'
         + '<div class="news-title">'+title+'</div>'
         + '<div class="news-meta">'+source+' · '+time+'</div>'
         + '</a>';
@@ -1013,20 +1094,22 @@
     if (!Array.isArray(news) || news.length === 0) {
       return '<p class="dimtext" style="padding:0 12px">No latest market headlines right now.</p>';
     }
-    const itemHtml = news.slice(0, 10).map(item => {
+    const unique = [...new Map(news.map(item => [String(item.title || '').trim().toLowerCase(), item])).values()];
+    const headlines = unique.slice(0, 10).map(item => {
       const title = item.title || 'Untitled';
       const source = item.source || 'Unknown';
       const time = item.relativeTime || '';
-      const url = item.url || '#';
-      return '<a class="headline-item" href="'+url+'" target="_blank" rel="noopener noreferrer">'
-        + '<span class="headline-source">'+source+'</span>'
-        + '<span>'+title+'</span>'
-        + (time ? '<span class="headline-time">('+time+')</span>' : '')
+      const url = /^https?:\/\//i.test(item.url || '') ? item.url : '#';
+      return '<a class="headline-item" href="'+escapeHtml(url)+'" target="_blank" rel="noopener noreferrer">'
+        + '<span class="headline-source">'+escapeHtml(source)+'</span>'
+        + '<span>'+escapeHtml(title)+'</span>'
+        + (time ? '<span class="headline-time">('+escapeHtml(time)+')</span>' : '')
         + '</a>';
-    }).join('');
+    });
 
-    // Duplicate content once for smooth looping.
-    return '<div class="headline-track">'+itemHtml+itemHtml+'</div>';
+    const items = headlines.join('');
+    return '<div class="headline-track"><div class="headline-group">' + items + '</div>'
+      + '<div class="headline-group headline-repeat" aria-hidden="true" inert>' + items + '</div></div>';
   };
 
   const trendingStocktwitsHtml = (symbols) => {
@@ -1508,7 +1591,7 @@
     const length = unit === 'year' ? Math.round(days / 36.525) / 10
       : unit === 'month' ? Math.round(days / 3.044) / 10 : days;
     const duration = (unit === 'day' ? '' : 'about ') + length + ' ' + unit + (length === 1 ? '' : 's');
-    return ' · Formed on ' + pattern.endDate + ' · ' + duration;
+    return ' · Formation ended ' + pattern.endDate + ' · ' + duration;
   }
 
   function patternFormationHtml(pattern) {
@@ -1542,9 +1625,24 @@
     return '';
   }
 
-  function patternLevelHtml(pattern) {
+  function patternLevelHtml(pattern, showTickerQuote = false) {
     const level = pattern.levelContext;
     if (!level) return '';
+    if (level.doubleBreak) {
+      const bearish = level.type === 'support';
+      const direction = bearish ? 'Bearish' : 'Bullish';
+      const breakSide = bearish ? 'below' : 'above';
+      const holding = level.closeSide === breakSide;
+      const status = holding ? 'Holding past second level' : level.closeSide === 'at'
+        ? 'At second level' : bearish ? 'Support reclaimed' : 'Back below resistance';
+      const latestClose = `Latest close (${level.closeDate}) $${level.close.toFixed(2)} · ${level.closeSide} $${level.price.toFixed(2)} ${level.type}`;
+      return '<div class="scan-level" style="margin:6px 0;padding:6px 8px;border-left:2px solid #fbbf24;background:#172033">'
+        + '<strong>Double break · ' + direction + ' · ' + status + '</strong>'
+        + '<div>' + escapeHtml(latestClose) + '</div>'
+        + (showTickerQuote ? '<div class="dimtext" data-double-break-price="' + escapeHtml(level.price)
+          + '" data-double-break-type="' + escapeHtml(level.type) + '" hidden></div>' : '')
+        + '<div class="dimtext">' + escapeHtml(level.doubleBreak.reason) + '</div></div>';
+    }
     const source = level.source === 'Repeated swing' ? 'prior repeated swings' : level.levelDate + ' swing';
     const check = level.touchedOn ? 'Reached on ' + level.touchedOn : 'Within 1% at the latest close';
     const signal = level.type === 'support' ? 'Breakdown' : 'Breakout';
@@ -1558,9 +1656,23 @@
       + '</div></div>';
   }
 
-  const scanFilters = { pattern: '', timeframe: '', status: '', duration: '' };
+  function scanCardLevel(item) {
+    const level = item.levelContext;
+    if (!level) return 'Trigger $' + Number(item.trigger).toFixed(2);
+    const price = ' at $' + level.price.toFixed(2);
+    const direction = level.type === 'support' ? 'below' : 'above';
+    if (level.doubleBreak && level.closeSide === direction) return 'Double break ' + direction + ' ' + level.type + price;
+    if (level.doubleBreak && level.closeSide !== 'at') {
+      return (level.type === 'support' ? 'Reclaimed support' : 'Back below resistance') + price;
+    }
+    if (Math.abs(level.close / level.price - 1) <= 0.01) return 'Testing key ' + level.type + price;
+    return 'Reached ' + level.type + price;
+  }
+
+  const scanFilters = { sector: '', pattern: '', timeframe: '', status: '', duration: '' };
   let scanPage = 1;
   let scanExploring = false;
+  let scanFiltersOpen = false;
 
   function scanChartHtml(item) {
     return '<details class="scan-chart" data-scan-chart="' + escapeHtml(JSON.stringify({
@@ -1709,9 +1821,13 @@
 
   function scanExplorerHtml(setups, renderSetups) {
     if (!Array.isArray(setups)) return '<p class="dimtext">Full-result filters will be available after the next scan.</p>';
+    const sectorOf = (item) => item.sector || 'Unclassified';
+    const hasSectors = setups.some((item) => item.sector !== undefined);
+    const sectors = [...new Set([...setups.map(sectorOf), scanFilters.sector].filter(Boolean))].sort();
     const days = (item) => (Date.parse(item.endDate) - Date.parse(item.startDate)) / 86400000;
     const filtered = setups.filter((item) =>
-      (!scanFilters.pattern || item.pattern === scanFilters.pattern)
+      (!hasSectors || !scanFilters.sector || sectorOf(item) === scanFilters.sector)
+      && (!scanFilters.pattern || item.pattern === scanFilters.pattern)
       && (!scanFilters.timeframe || item.timeframe === scanFilters.timeframe)
       && (!scanFilters.status || (item.confirmationDate ? 'confirmed' : 'waiting') === scanFilters.status)
       && (!scanFilters.duration || days(item) >= Number(scanFilters.duration)));
@@ -1722,14 +1838,23 @@
     const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
     scanPage = Math.min(scanPage, pages);
     const start = (scanPage - 1) * pageSize;
-    return '<section id="scan-explorer"><div class="panel-label">Explore all setups</div><div class="opp-toolbar">'
+    const filterCount = Object.values(scanFilters).filter(Boolean).length;
+    const filters = '<details class="scan-filter-panel" data-scan-filter-panel' + (scanFiltersOpen ? ' open' : '') + '>'
+      + '<summary class="opportunities-subtab">Filters' + (filterCount ? ' (' + filterCount + ')' : '') + '</summary>'
+      + '<div class="scan-filter-controls">'
+      + (hasSectors ? select('sector', 'Sector', [['', 'All sectors'], ...sectors.map((value) => [value, value])]) : '')
       + select('pattern', 'Pattern', [['', 'All patterns'], ...[...new Set(setups.map((item) => item.pattern))].sort().map((value) => [value, value])])
       + select('timeframe', 'Candles', [['', 'All'], ['daily', 'Daily'], ['weekly', 'Weekly']])
       + select('status', 'Status', [['', 'All'], ['confirmed', 'Confirmed'], ['waiting', 'Waiting']])
       + select('duration', 'Formation', [['', 'Any length'], ['30', '30+ days'], ['90', '90+ days'], ['365', '1+ year']])
+      + (filterCount ? '<button type="button" class="opportunities-subtab" data-scan-clear-filters>Clear filters</button>' : '')
+      + '</div></details>';
+    return '<section id="scan-explorer"><div class="scan-explorer-toolbar">'
       + '<button type="button" class="opportunities-subtab" data-scan-explore>'
-      + (scanExploring ? 'Back to top setups' : 'Show all setups') + '</button></div>'
-      + (scanExploring ? '<p class="dimtext" role="status">' + filtered.length + ' matching setups</p>'
+      + (scanExploring ? 'Back to top setups' : 'Explore all setups') + '</button>'
+      + (scanExploring ? filters : '') + '</div>'
+      + (scanExploring ? (!hasSectors && setups.length ? '<p class="dimtext">Sector filtering will be available after the next scan.</p>' : '')
+        + '<p class="dimtext" role="status">' + filtered.length + ' matching setups</p>'
         + renderSetups(filtered.slice(start, start + pageSize), false) : '')
       + (scanExploring && pages > 1 ? '<div class="opp-toolbar"><button type="button" data-scan-page="-1"'
         + (scanPage === 1 ? ' disabled' : '') + '>Previous</button><span>Page ' + scanPage + ' of ' + pages
@@ -1754,17 +1879,28 @@
           + '</div><span class="dimtext">' + escapeHtml(_marketScanError || 'Loading market scan…') + '</span></div>';
       }
       const report = _marketScanReport;
-      const hasFreshnessWindow = Array.isArray(report.confirmationSessions) && report.confirmationSessions.length === 4;
-      const renderSetups = (setups, includeAi) => setups.map((item) => {
-        const status = item.status === 'waiting' ? 'Waiting for confirmation'
-          : item.status === 'bullish' ? 'Bullish' : 'Bearish';
-        return '<div data-opp-symbol="' + escapeHtml(item.symbol) + '" style="padding:8px 0;border-top:1px solid #334155;cursor:pointer">'
-          + '<strong>' + escapeHtml(item.symbol + ' · ' + status + ' · ' + item.pattern + patternFormationSummary(item)) + '</strong>'
-          + breakoutLabelHtml(item)
+      const hasFreshnessWindow = Array.isArray(report.confirmationSessions) && report.confirmationSessions.length === 4
+        && report.formationWindowSessions === 10;
+      const renderSetups = (setups, includeAi) => setups.length ? '<div class="scan-card-grid">' + setups.map((item) => {
+        const confirmed = Boolean(item.confirmationDate);
+        const bearish = item.direction === 'bearish';
+        const signal = confirmed ? bearish ? 'Breakdown' : 'Breakout' : 'Waiting';
+        const signalClass = confirmed ? bearish ? 'pattern-breakdown' : 'pattern-breakout' : 'scan-card-waiting';
+        const cardClass = confirmed ? bearish ? ' scan-card-bearish' : ' scan-card-bullish' : '';
+        const date = item.confirmationDate || item.endDate;
+        return '<details class="scan-card' + cardClass + '"><summary class="scan-card-summary">'
+          + '<span class="scan-card-title"><strong>' + escapeHtml(item.symbol) + '</strong>'
+          + '<span class="scan-card-signal ' + signalClass + '">' + signal + '</span></span>'
+          + '<span class="scan-card-pattern">' + escapeHtml(item.pattern) + '</span>'
+          + '<span class="scan-card-meta">' + escapeHtml((confirmed ? 'Confirmed ' : 'Formed ') + date + ' · ' + item.timeframe
+            + (item.sector ? ' · ' + item.sector : '')) + '</span>'
+          + '<span class="scan-card-level">' + escapeHtml(scanCardLevel(item)) + '</span></summary>'
+          + '<div class="scan-card-body">'
           + patternFormationHtml(item)
           + patternExplanationHtml(item)
           + patternLevelHtml(item)
           + (includeAi && report.ai?.commentary?.[item.symbol] ? '<div class="dimtext">AI focus: ' + escapeHtml(report.ai.commentary[item.symbol]) + '</div>' : '')
+          + '<details class="dimtext" data-scan-details><summary>Setup details</summary>'
           + '<div class="dimtext">Trigger ' + escapeHtml(item.trigger) + ' · Invalidation ' + escapeHtml(item.invalidation)
           + ' · Pattern score ' + escapeHtml(item.score) + '/100</div>'
           + (item.scoreBreakdown ? '<div class="dimtext">Pattern +' + escapeHtml(item.scoreBreakdown.pattern)
@@ -1782,9 +1918,11 @@
           + ' · Volume ratio ' + escapeHtml(String(item.indicators?.volumeRatio20 ?? 'N/A')) + ' · 20-day vs SPY '
           + escapeHtml(item.relativeStrength20 == null ? 'N/A' : item.relativeStrength20 + '%') + '</div>' : '')
           + (item.rankScore != null ? '<div class="dimtext">Rank score ' + escapeHtml(item.rankScore) + '/120</div>' : '')
-          + (item.trends ? trendSummaryHtml(item.trends) : '')
-          + scanChartHtml(item) + '</div>';
-      }).join('');
+          + (item.trends ? trendSummaryHtml(item.trends) : '') + '</details>'
+          + scanChartHtml(item)
+          + '<button type="button" class="opportunities-subtab" data-opp-symbol="' + escapeHtml(item.symbol)
+          + '">Open ' + escapeHtml(item.symbol) + '</button></div></details>';
+      }).join('') + '</div>' : '';
       const items = hasFreshnessWindow ? renderSetups(report.items || [], true) : '';
       const weeklyItems = Array.isArray(report.weeklyItems) ? report.weeklyItems : null;
       const weeklySection = hasFreshnessWindow
@@ -1795,27 +1933,21 @@
         : '';
       return '<div class="opportunities-wrap"><div class="opportunities-subtabs">' + tabHtml + '</div>'
         + (_marketScanError ? '<p class="dimtext">Showing last loaded report. ' + escapeHtml(_marketScanError) + '</p>' : '')
-        + '<p class="dimtext">As of ' + escapeHtml(report.asOf) + ' · Generated ' + escapeHtml(report.generatedAt)
+        + '<p class="dimtext">Market close ' + escapeHtml(report.asOf)
         + (Date.now() - Date.parse(report.generatedAt) > 4 * 86400000 ? ' · Report may be stale' : '')
-        + ' · Coverage ' + escapeHtml(report.coverage.processed) + '/' + escapeHtml(report.universe.count)
-        + ' · Failed ' + escapeHtml(String(report.coverage.failed)) + ' · AI ' + escapeHtml(report.ai?.status || 'unknown')
-        + ' · Email ' + escapeHtml(report.email?.status || 'unknown')
-        + (report.latestAttempt ? ' · Latest scheduled attempt: ' + escapeHtml(report.latestAttempt.status) : '')
+        + (report.latestAttempt?.status === 'failed' ? ' · Latest refresh failed' : '')
         + (hasFreshnessWindow ? ' · <a href="/api/market-scan.pdf">Download PDF</a>' : '')
         + '</p>'
         + (hasFreshnessWindow
-          ? '<p class="dimtext">Confirmations from the latest four trading sessions; waiting setups included.</p>'
-          : '<p class="dimtext">This older report predates the four-session confirmation filter. Run a new scan to see results.</p>')
+          ? '<p class="dimtext">Newest valid setup per stock, formed in the last 10 trading sessions. Confirmations are limited to the last four sessions.</p>'
+          : '<p class="dimtext">Run a new scan to see the newest valid setup for each stock.</p>')
         + (report.ranking?.marketCapStatus === 'partial'
           ? '<p class="dimtext">Market cap unavailable for some candidates; those candidates received no market-cap boost.</p>' : '')
         + (!report.ranking ? '<p class="dimtext">This older report does not include volume and market-cap ranking.</p>' : '')
         + (hasFreshnessWindow ? scanExplorerHtml(report.setups, renderSetups) : '')
-        + (scanExploring ? '' : weeklySection + '<div class="panel-label">Top overall setups</div>'
+        + (scanExploring || !hasFreshnessWindow ? '' : weeklySection + '<div class="panel-label">Top overall setups</div>'
           + (items || '<p class="dimtext">No qualifying patterns found.</p>'))
-        + (report.coverage.failures?.length ? '<details class="dimtext"><summary>Failed symbols</summary>'
-          + report.coverage.failures.map((entry) => '<div>' + escapeHtml(entry.symbol + ': ' + entry.reason) + '</div>').join('')
-          + '</details>' : '')
-        + '<p class="dimtext">QQQ holdings as of ' + escapeHtml(report.universe.qqqAsOf) + '. '
+        + '<p class="dimtext" style="white-space:normal;overflow-wrap:anywhere">QQQ holdings as of ' + escapeHtml(report.universe.qqqAsOf) + '. '
         + escapeHtml(report.universe.note) + ' Patterns are approximate, not investment advice.</p></div>';
     }
 
@@ -1837,12 +1969,10 @@
     const error = _opportunitiesErrors[activeTab];
     const updatedAt = _opportunitiesUpdatedAt[activeTab];
     const time = updatedAt ? new Date(updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
-    const coverage = _opportunitiesCoverage[activeTab];
-    const checked = coverage ? ' · Checked ' + coverage.evaluated + '/' + coverage.universe + ' symbols' : '';
     const status = loading ? (count ? 'Refreshing…' : 'Checking signals…')
       : error ? (count ? 'Refresh failed. Showing saved results.' : error)
-      : signalCount ? signalCount + (signalCount === 1 ? ' signal' : ' signals') + checked + ' · Updated ' + time
-      : updatedAt ? 'No symbols met the signal rules' + checked + '.' : 'Checking signals…';
+      : signalCount ? signalCount + (signalCount === 1 ? ' signal' : ' signals') + ' · Updated ' + time
+      : updatedAt ? 'No symbols met the signal rules.' : 'Checking signals…';
     const sortBtn = (key, label) => {
       const selected = _opportunitiesSortKey === key;
       const arrow = selected ? (_opportunitiesSortDir === 'asc' ? ' ▲' : ' ▼') : '';
@@ -1858,8 +1988,9 @@
         + '<div class="opp-identity"><button type="button" class="opp-symbol" data-opp-symbol="' + escapeHtml(row.ticker)
         + '" aria-label="Open ' + escapeHtml(row.ticker) + '">' + escapeHtml(row.ticker) + '</button>'
         + '<span class="opp-action-pill ' + cls + '">' + escapeHtml(row.action) + '</span></div>'
-        + '<div class="opp-metrics"><span>Price <strong>' + price + '</strong></span>'
-        + '<span>RSI <strong>' + rsi + '</strong></span><span>ATM IV <strong>' + iv + '</strong></span></div>'
+        + '<div class="opp-metrics"><span>' + (activeTab === 'sectors' ? 'Chart close' : 'Price') + ' <strong>' + price + '</strong></span>'
+        + '<span>RSI <strong>' + rsi + '</strong></span>'
+        + (activeTab === 'sectors' ? '' : '<span>ATM IV <strong>' + iv + '</strong></span>') + '</div>'
         + '<div><div class="opp-reason">' + escapeHtml(row.primaryReason) + '</div>'
         + '<div class="opp-details">' + escapeHtml(row.technicalDetails) + '</div></div>'
         + '</div>';
@@ -1867,7 +1998,8 @@
     return '<div class="opportunities-wrap"><div class="opportunities-subtabs">' + tabHtml + '</div>'
       + '<div class="opp-toolbar"><span class="dimtext" role="status">' + escapeHtml(status) + '</span>'
       + (count ? '<div class="opp-sort"><span class="dimtext">Sort by</span> ' + sortBtn('ticker', 'Ticker') + ' '
-        + sortBtn('price', 'Price') + ' ' + sortBtn('rsi', 'RSI') + ' ' + sortBtn('iv', 'ATM IV') + '</div>' : '')
+        + sortBtn('price', 'Price') + ' ' + sortBtn('rsi', 'RSI') + ' '
+        + (activeTab === 'sectors' ? '' : sortBtn('iv', 'ATM IV')) + '</div>' : '')
       + '</div>'
       + (!signalCount && count ? '<div class="panel-label">Screened symbols</div>' : '')
       + (count ? '<div class="opportunities-grid-rows">' + signals + '</div>' : '') + '</div>';
@@ -1893,13 +2025,27 @@
     const explore = document.querySelector('[data-scan-explore]');
     if (explore) explore.onclick = () => {
       scanExploring = !scanExploring;
+      scanFiltersOpen = false;
       renderInsightsStripContent();
       document.querySelector('[data-scan-explore]')?.focus();
+    };
+    const filterPanel = document.querySelector('[data-scan-filter-panel]');
+    if (filterPanel) filterPanel.ontoggle = () => {
+      if (filterPanel.isConnected) scanFiltersOpen = filterPanel.open;
+    };
+    const clearFilters = document.querySelector('[data-scan-clear-filters]');
+    if (clearFilters) clearFilters.onclick = () => {
+      Object.keys(scanFilters).forEach((key) => { scanFilters[key] = ''; });
+      scanFiltersOpen = true;
+      scanPage = 1;
+      renderInsightsStripContent();
+      document.querySelector('[data-scan-filter]')?.focus();
     };
     document.querySelectorAll('[data-scan-filter]').forEach((control) => {
       control.onchange = () => {
         const key = control.dataset.scanFilter;
         scanFilters[key] = control.value;
+        scanFiltersOpen = true;
         scanExploring = true;
         scanPage = 1;
         renderInsightsStripContent();
@@ -1910,11 +2056,13 @@
       button.onclick = () => {
         scanPage += Number(button.dataset.scanPage);
         renderInsightsStripContent();
-        document.querySelector('[data-scan-filter]')?.scrollIntoView({ block: 'nearest' });
+        document.getElementById('scan-explorer')?.scrollIntoView({ block: 'start' });
       };
     });
-    document.querySelectorAll('[data-scan-chart]').forEach((details) => {
+    document.querySelectorAll('[data-scan-details], [data-scan-chart]').forEach((details) => {
       details.onclick = (event) => event.stopPropagation();
+    });
+    document.querySelectorAll('[data-scan-chart]').forEach((details) => {
       details.ontoggle = () => showScanChart(details);
     });
 
@@ -1973,7 +2121,6 @@
       _opportunitiesByTab[normalized] = data.items;
       _opportunitiesScreened[normalized] = Array.isArray(data.screenedItems) ? data.screenedItems : [];
       _opportunitiesUpdatedAt[normalized] = Number(data.updatedAt) || Date.now();
-      _opportunitiesCoverage[normalized] = data.coverage;
       delete _opportunitiesErrors[normalized];
     } catch (_) {
       _opportunitiesErrors[normalized] = 'Unable to load signals. Select this tab to retry.';
@@ -2247,6 +2394,7 @@
 
   function sortTickerOptionsRows(rows) {
     const num = (v) => {
+      if (v == null || v === '') return null;
       const n = Number(v);
       return Number.isFinite(n) ? n : null;
     };
@@ -2257,6 +2405,7 @@
       if (key === 'lastPrice') return num(row?.lastPrice);
       if (key === 'volume') return num(row?.volume);
       if (key === 'openInterest') return num(row?.openInterest);
+      if (key === 'impliedVolatility') return num(row?.impliedVolatility);
       return null;
     };
     return rows.slice().sort((a, b) => {
@@ -2302,20 +2451,37 @@
     });
   }
 
+  function optionIvLabel(value) {
+    return Number.isFinite(value) && value > 0 ? (value * 100).toFixed(1) + '%' : '—';
+  }
+
+  function optionAvailabilityNote(rows) {
+    const ivNote = rows.some((row) => row.impliedVolatility == null)
+      ? '<p class="dimtext">A dash in IV means the feed supplied a placeholder or no value.</p>' : '';
+    return openInterestNote(rows) + ivNote;
+  }
+
+  function openInterestNote(rows) {
+    return rows.length && !rows.some((row) => row.openInterest > 0)
+      ? '<p class="dimtext">Open interest is unavailable. The feed supplied no positive values for these contracts.</p>' : '';
+  }
+
   function tickerOptionsHtml(payload) {
     const calls = Array.isArray(payload?.calls) ? payload.calls : [];
     const puts = Array.isArray(payload?.puts) ? payload.puts : [];
+    const hasOpenInterest = [...calls, ...puts].some((row) => row.openInterest > 0);
     function rowHtml(r) {
-      const strike = Number.isFinite(+r.strike) ? (+r.strike).toFixed(2) : '\u2014';
-      const last = Number.isFinite(+r.lastPrice) ? (+r.lastPrice).toFixed(2) : '\u2014';
-      const vol = Number.isFinite(+r.volume) ? Math.round(+r.volume).toLocaleString() : '\u2014';
-      const oi = Number.isFinite(+r.openInterest) ? Math.round(+r.openInterest).toLocaleString() : '\u2014';
+      const strike = Number.isFinite(r.strike) ? (+r.strike).toFixed(2) : '\u2014';
+      const last = Number.isFinite(r.lastPrice) ? (+r.lastPrice).toFixed(2) : '\u2014';
+      const vol = Number.isFinite(r.volume) ? Math.round(+r.volume).toLocaleString() : '\u2014';
+      const oi = hasOpenInterest && Number.isFinite(r.openInterest) ? Math.round(+r.openInterest).toLocaleString() : '\u2014';
       const typeCls = r.type === 'CALL' ? 'color:#4ade80;font-weight:700' : 'color:#f87171;font-weight:700';
-      return '<tr style="border-bottom:1px solid #1e293b"><td style="padding:4px 6px;'+typeCls+'">'+escapeHtml(r.type||'')+'</td><td style="padding:4px 6px">'+strike+'</td><td style="padding:4px 6px">'+last+'</td><td style="padding:4px 6px">'+vol+'</td><td style="padding:4px 6px">'+oi+'</td></tr>';
+      return '<tr style="border-bottom:1px solid #1e293b"><td style="padding:4px 6px;'+typeCls+'">'+escapeHtml(r.type||'')+'</td><td style="padding:4px 6px">'+strike+'</td><td style="padding:4px 6px">'+last+'</td><td style="padding:4px 6px">'+vol+'</td><td style="padding:4px 6px">'+oi+'</td><td style="padding:4px 6px">'+optionIvLabel(r.impliedVolatility)+'</td></tr>';
     }
     const horizonTabs = [
       { key: '0-3', label: 'Next 0-3' },
       { key: '3-6', label: 'Next 3-6' },
+      { key: '6-9', label: 'Next 6-9' },
       { key: '9-12', label: 'Next 9-12' },
       { key: '12+', label: '12 and above' }
     ].map(w =>
@@ -2334,8 +2500,8 @@
             + '<th style="text-align:left;padding:4px 6px">'+tickerOptionsSortBtn('strike', 'Strike')+'</th>'
             + '<th style="text-align:left;padding:4px 6px">'+tickerOptionsSortBtn('lastPrice', 'Last')+'</th>'
             + '<th style="text-align:left;padding:4px 6px">'+tickerOptionsSortBtn('volume', 'Volume')+'</th>'
-            + '<th style="text-align:left;padding:4px 6px">'+tickerOptionsSortBtn('openInterest', 'OI')+'</th></tr></thead>'
-            + '<tbody>'+nearestRows+'</tbody></table>'
+            + '<th style="text-align:left;padding:4px 6px">'+tickerOptionsSortBtn('openInterest', 'OI')+'</th><th>'+tickerOptionsSortBtn('impliedVolatility', 'IV')+'</th></tr></thead>'
+            + '<tbody>'+nearestRows+'</tbody></table>' + optionAvailabilityNote(nearestSorted)
           : '<p class="dimtext">No contracts for nearest expiry.</p>')
       + '</div>';
   }
@@ -2345,11 +2511,12 @@
       return '<p class="dimtext">No active contracts found in '+bucketLabel+'.</p>';
     }
     const sortedContracts = sortTickerOptionsRows(contracts);
+    const hasOpenInterest = contracts.some((row) => row.openInterest > 0);
     const rows = sortedContracts.map(r => {
-      const strike = Number.isFinite(+r.strike) ? (+r.strike).toFixed(2) : '\u2014';
-      const last = Number.isFinite(+r.lastPrice) ? (+r.lastPrice).toFixed(2) : '\u2014';
-      const vol = Number.isFinite(+r.volume) ? Math.round(+r.volume).toLocaleString() : '\u2014';
-      const oi = Number.isFinite(+r.openInterest) ? Math.round(+r.openInterest).toLocaleString() : '\u2014';
+      const strike = Number.isFinite(r.strike) ? (+r.strike).toFixed(2) : '\u2014';
+      const last = Number.isFinite(r.lastPrice) ? (+r.lastPrice).toFixed(2) : '\u2014';
+      const vol = Number.isFinite(r.volume) ? Math.round(+r.volume).toLocaleString() : '\u2014';
+      const oi = hasOpenInterest && Number.isFinite(r.openInterest) ? Math.round(+r.openInterest).toLocaleString() : '\u2014';
       const exp = escapeHtml(r.expirationDate || '\u2014');
       const typeCls = r.type === 'CALL' ? 'color:#4ade80;font-weight:700' : 'color:#f87171;font-weight:700';
       return '<tr style="border-bottom:1px solid #1e293b">'
@@ -2359,6 +2526,7 @@
         + '<td style="padding:4px 6px">'+last+'</td>'
         + '<td style="padding:4px 6px">'+vol+'</td>'
         + '<td style="padding:4px 6px">'+oi+'</td>'
+        + '<td style="padding:4px 6px">'+optionIvLabel(r.impliedVolatility)+'</td>'
         + '</tr>';
     }).join('');
     return '<table style="width:100%;border-collapse:collapse;font-size:0.8rem">'
@@ -2366,7 +2534,8 @@
       + '<th style="text-align:left;padding:4px 6px">'+tickerOptionsSortBtn('type', 'Type')+'</th><th style="text-align:left;padding:4px 6px">'+tickerOptionsSortBtn('expirationDate', 'Expiry')+'</th>'
       + '<th style="text-align:left;padding:4px 6px">'+tickerOptionsSortBtn('strike', 'Strike')+'</th><th style="text-align:left;padding:4px 6px">'+tickerOptionsSortBtn('lastPrice', 'Last')+'</th>'
       + '<th style="text-align:left;padding:4px 6px">'+tickerOptionsSortBtn('volume', 'Volume')+'</th><th style="text-align:left;padding:4px 6px">'+tickerOptionsSortBtn('openInterest', 'OI')+'</th>'
-      + '</tr></thead><tbody>'+rows+'</tbody></table>';
+      + '<th>'+tickerOptionsSortBtn('impliedVolatility', 'IV')+'</th></tr></thead><tbody>'+rows+'</tbody></table>'
+      + optionAvailabilityNote(contracts);
   }
 
   function recommendationPanelHtml(report) {
@@ -2465,7 +2634,9 @@
             + (row.evidence ? '<p class="dimtext">' + escapeHtml(row.evidence) + '</p>' : '')
             + '</section>';
         }).join('')
-        + '</div>';
+        + '</div>'
+        + '<section class="metric" style="margin-top:12px"><div class="m-label">Recent news events</div>'
+        + '<div id="investorNewsWeights" class="dimtext" role="status">Loading headline weights…</div></section>';
 
     }
 
@@ -2660,7 +2831,7 @@
           + breakoutLabelHtml(pattern)
           + patternFormationHtml(pattern)
           + patternExplanationHtml(pattern)
-          + patternLevelHtml(pattern)
+          + patternLevelHtml(pattern, true)
           + '<div class="dimtext">Trigger ' + escapeHtml(pattern.trigger) + ' · Invalidation ' + escapeHtml(pattern.invalidation)
           + ' · Score ' + escapeHtml(pattern.score) + '/100</div>'
           + '<div class="dimtext">RSI ' + escapeHtml(String(pattern.indicators?.rsi14 ?? 'N/A'))
@@ -2671,13 +2842,14 @@
       container.innerHTML = trendSummaryHtml(data.trends)
         + (data.confirmationFreshnessStatus === 'unavailable'
           ? '<p class="dimtext">Recent confirmation dates could not be verified against SPY; confirmed signals are hidden.</p>'
-          : '<p class="dimtext">Confirmations from the latest four trading sessions; waiting setups included.</p>')
+          : '<p class="dimtext">Newest valid setup formed in the last 10 trading sessions. Confirmations are limited to the last four sessions.</p>')
         + (items || '<p class="dimtext">No qualifying pattern detected.</p>')
         + '<p class="dimtext">As of ' + escapeHtml(data.asOf) + ' · ' + escapeHtml(data.barCount)
         + ' daily bars · ' + escapeHtml(data.source) + ' · Missing bars skipped: ' + escapeHtml(String(data.skippedBars))
         + ' · 20-day relative performance vs SPY: ' + escapeHtml(data.relativeStrength20 == null
           ? 'N/A (' + data.benchmarkStatus + ')' : data.relativeStrength20 + '%')
         + '. Pattern signals are approximate, not investment advice.</p>';
+      renderDoubleBreakQuotes();
     } catch (error) {
       if (_currentTicker === symbol && document.getElementById('technicalPatternsContainer')) {
         container.innerHTML = '<p class="dimtext">' + escapeHtml(error.message || 'Technical analysis unavailable') + '</p>';
@@ -2686,6 +2858,9 @@
   }
 
   function wireRecommendationModeSelector() {
+    const newsWeights = document.getElementById('investorNewsWeights');
+    if (newsWeights) loadInvestorNewsWeights(newsWeights);
+
     const modeBtns = Array.from(document.querySelectorAll('.risk-mode-btn'));
     modeBtns.forEach((btn) => {
       btn.onclick = async () => {
@@ -2783,12 +2958,13 @@
   }
 
   const MARKET_GROUPS = {
-    US:       ['S&P 500','Nasdaq'],
-    Metals:   ['Gold','Silver'],
-    Bonds:    ['2Y','10Y'],
-    Energy:   ['WTI','Brent'],
+    US:       ['S&P 500','Nasdaq','Dow','Russell 2000'],
+    Metals:   ['Gold','Silver','Copper'],
+    Bonds:    ['2Y','10Y','30Y'],
+    Energy:   ['WTI','Brent','Natural gas'],
     Crypto:   ['BTC','ETH'],
-    Currency: ['USD/INR','Dollar Index'],
+    Currency: ['USD/INR','EUR/USD','USD/JPY','Dollar Index'],
+    Europe:   ['FTSE 100'],
     Asia:     ['Nikkei','KOSPI','Sensex']
   };
 
@@ -2796,7 +2972,11 @@
   // Survives across loadMarketIndices calls so pills are never torn down mid-update.
   let _mktContentMap  = {};   // group -> inner HTML (rows)
   let _activeGroup    = 'US'; // currently open tab
-  let _mktPillsWired  = false;
+  const mobileMarketSnapshot = window.matchMedia('(max-width: 680px)');
+  mobileMarketSnapshot.addEventListener('change', ({ matches }) => {
+    if (!matches) document.getElementById('marketSnapshot').open = true;
+    else if (!_activeGroup) document.querySelector('.market-group-select')?.dispatchEvent(new Event('change'));
+  });
 
   /** Loading-skeleton rows for a group (shown before data arrives). */
   function _mktSkeletonRows(g) {
@@ -2812,7 +2992,7 @@
   /** Build the bar shell (pills + content area) exactly once. */
   function _buildMarketShell() {
     const bar = document.getElementById('marketTickerBar');
-    if (!bar) return;
+    if (!bar || bar.querySelector('#marketContentArea')) return;
     // Pre-fill content map with loading skeletons for every group
     Object.keys(MARKET_GROUPS).forEach(g => {
       if (!_mktContentMap[g]) _mktContentMap[g] = _mktSkeletonRows(g);
@@ -2820,48 +3000,44 @@
     const pillsHtml = Object.keys(MARKET_GROUPS).map(g =>
       '<button class="market-group-btn' + (g === _activeGroup ? ' active' : '') + '" data-group="' + g + '">' + g + '</button>'
     ).join('');
-    bar.innerHTML =
-      '<div class="market-groups">' + pillsHtml + '</div>' +
-      '<div id="marketContentArea" class="market-content-area visible">' + (_mktContentMap[_activeGroup] || '') + '</div>';
-    _wireMarketPills();
-  }
+    const options = Object.keys(MARKET_GROUPS).map(g =>
+      '<option value="' + g + '"' + (g === _activeGroup ? ' selected' : '') + '>' + g + '</option>'
+    ).join('');
+    bar.innerHTML = '<div class="market-groups">' + pillsHtml + '</div>'
+      + '<select class="market-group-select" aria-label="Market group">' + options + '</select>'
+      + '<div id="marketContentArea" class="market-content-area visible">' + _mktContentMap[_activeGroup] + '</div>';
 
-  /** Wire pill click handlers (called once after shell is built). */
-  function _wireMarketPills() {
-    if (_mktPillsWired) return;
-    _mktPillsWired = true;
-    const bar = document.getElementById('marketTickerBar');
-    if (!bar) return;
-    bar.addEventListener('click', e => {
-      const btn = e.target.closest('.market-group-btn[data-group]');
-      if (!btn) return;
-      const g = btn.dataset.group;
-      const contentArea = document.getElementById('marketContentArea');
-      if (!contentArea) return;
-      if (btn.classList.contains('active')) {
-        // toggle off
-        btn.classList.remove('active');
-        contentArea.classList.remove('visible');
+    const select = bar.querySelector('.market-group-select');
+    const showGroup = (group) => {
+      _activeGroup = group;
+      select.value = group;
+      bar.querySelectorAll('.market-group-btn[data-group]').forEach(button =>
+        button.classList.toggle('active', button.dataset.group === group));
+      const content = bar.querySelector('#marketContentArea');
+      content.innerHTML = _mktContentMap[group] || _mktSkeletonRows(group);
+      content.classList.add('visible');
+    };
+    select.addEventListener('change', () => showGroup(select.value));
+    bar.addEventListener('click', event => {
+      const button = event.target.closest('.market-group-btn[data-group]');
+      if (!button) return;
+      if (button.dataset.group === _activeGroup) {
         _activeGroup = null;
-      } else {
-        document.querySelectorAll('.market-group-btn[data-group]').forEach(p =>
-          p.classList.toggle('active', p.dataset.group === g)
-        );
-        contentArea.innerHTML = _mktContentMap[g] || _mktSkeletonRows(g);
-        contentArea.classList.add('visible');
-        _activeGroup = g;
-      }
+        button.classList.remove('active');
+        bar.querySelector('#marketContentArea').classList.remove('visible');
+      } else showGroup(button.dataset.group);
     });
   }
 
   /** Build one market-row HTML string from an index item object. */
   function _mktItemHtml(idx) {
-    const price  = idx.price != null ? idx.price.toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : '—';
-    const dayPct = idx.regularChangePct != null ? idx.regularChangePct : (idx.changePct != null ? idx.changePct : null);
+    const hasPrice = Number.isFinite(idx.price) && idx.price > 0;
+    const price = hasPrice ? idx.price.toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 }) + (idx.unit === 'yield' ? '%' : '') : 'Unavailable';
+    const dayPct = hasPrice ? (idx.unit === 'yield' ? idx.changeBps : idx.regularChangePct ?? idx.changePct) : null;
     const dir    = dayPct == null ? 'flat' : dayPct > 0 ? 'up' : dayPct < 0 ? 'down' : 'flat';
     const arrow  = dir === 'up' ? '▲' : dir === 'down' ? '▼' : '●';
-    const pctStr = dayPct != null ? (dayPct > 0 ? '+' : '') + dayPct.toFixed(2) + '%' : '';
-    const tooltip = idx.label + (pctStr ? ' — ' + pctStr : '') + ' — ' + price;
+    const pctStr = Number.isFinite(dayPct) ? (dayPct > 0 ? '+' : '')
+      + (idx.unit === 'yield' ? dayPct + ' bp' : dayPct.toFixed(2) + '%') : '';
     let afterHtml = '';
     try {
       const isAfter = idx.marketSession === 'extended' || (idx.extendedPrice != null && idx.regularPrice != null && idx.extendedPrice !== idx.regularPrice);
@@ -2880,12 +3056,14 @@
         }
       }
     } catch (e) {}
-    return '<div class="market-row" title="' + tooltip + '">'
-      + '<div class="market-cell-label">'  + idx.label + '</div>'
-      + '<div class="market-cell-price">'  + price     + '</div>'
+    const quoteSession = idx.unit === 'yield' ? 'Daily Treasury yield'
+      : idx.quoteSession === 'extended' ? 'Extended session' : idx.quoteSession === 'regular' ? 'Regular session' : '';
+    const details = quoteDetailsText(idx.symbol, quoteSession, idx);
+    return '<details class="market-row quote-disclosure"><summary aria-label="' + escapeHtml(idx.label + ' ' + price + ' ' + pctStr + ', quote details') + '">'
+      + '<div class="market-cell-label">' + escapeHtml(idx.symbol === 'BTC-USD' ? 'BTC/USD' : idx.symbol === 'ETH-USD' ? 'ETH/USD' : idx.label) + '</div>'
+      + '<div class="market-cell-price">' + price + ' <span class="quote-info-icon" aria-hidden="true">ⓘ</span></div>'
       + '<div class="market-cell-chg mkt-chg ' + dir + '">' + (pctStr ? arrow + ' ' + pctStr : '') + '</div>'
-      + afterHtml
-      + '</div>';
+      + '</summary><div class="quote-details-content">' + afterHtml + escapeHtml(details) + '</div></details>';
   }
 
   /**
@@ -2924,18 +3102,17 @@
   async function loadMarketIndices() {
     // Build the tab shell once (all tabs visible immediately with loading rows).
     // On subsequent poll cycles the shell already exists; _buildMarketShell is cheap.
-    _mktPillsWired = false; // re-wire after potential DOM re-render on refresh
     _buildMarketShell();
     try {
       const fetchOptions = getStocktwitsFetchOptions();
       // Stage 1 — US only: fast, fills the default active tab
+      const allGroups = fetch('/api/market-indices', fetchOptions).then(r => r.json()).catch(() => null);
       const usRes  = await fetch('/api/market-indices?group=US', fetchOptions);
       const usData = await usRes.json();
       if (usData.indices) renderMarketTicker(usData.indices);
 
       // Stage 2 — all groups: runs in background, updates each tab as data arrives
-      fetch('/api/market-indices', fetchOptions)
-        .then(r => r.json())
+      allGroups
         .then(allData => { if (allData && allData.indices) renderMarketTicker(allData.indices); })
         .catch(() => {});
     } catch (e) {
@@ -2946,7 +3123,7 @@
   async function loadOverallHeadlines() {
     const container = document.getElementById('overallHeadlines');
     if (!container) return;
-    container.innerHTML = '<p class="dimtext" style="padding:0 12px">Loading latest market headlines...</p>';
+    if (!container.textContent.trim()) container.textContent = 'Loading market headlines…';
     try {
       const res = await fetch('/api/news/latest');
       const data = await res.json();
@@ -2960,6 +3137,33 @@
     }
   }
 
+  async function fetchCurrentTickerNews() {
+    const params = new URLSearchParams();
+    if (_currentCompanyName) params.set('companyName', _currentCompanyName);
+    if (Number.isFinite(+_currentEarningsDate)) params.set('earningsDate', String(_currentEarningsDate));
+    const response = await fetch('/api/news/' + encodeURIComponent(_currentTicker) + '?' + params);
+    const data = await response.json();
+    if (!response.ok || data.error) throw new Error('Unable to fetch news');
+    return data;
+  }
+
+  async function loadInvestorNewsWeights(container) {
+    try {
+      const { newsWeights } = await fetchCurrentTickerNews();
+      if (!container.isConnected) return;
+      const { bullish, bearish, unclassifiedCount, windowHours } = newsWeights;
+      const count = bullish.count + bearish.count + unclassifiedCount;
+      if (!count) {
+        container.textContent = 'No recent headlines available to score.';
+        return;
+      }
+      const describe = ({ count, averageWeight }) => count ? `${averageWeight} avg weight (${count})` : '— (0)';
+      container.textContent = `Bullish ${describe(bullish)} · Bearish ${describe(bearish)} · ${unclassifiedCount} unclassified. ${count} headlines from the last ${windowHours} hours. Weights reflect the headline and source.`;
+    } catch (_) {
+      container.textContent = 'Unable to load headline weights.';
+    }
+  }
+
   async function loadNewsForCurrentTicker() {
     const container = document.getElementById('newsContainer');
     if (!container || !_currentTicker || _newsLoading || _newsLoadedFor === _currentTicker) return;
@@ -2968,16 +3172,7 @@
     container.innerHTML = newsSkeletonHtml();
 
     try {
-      const params = new URLSearchParams();
-      if (_currentCompanyName) params.set('companyName', _currentCompanyName);
-      if (Number.isFinite(+_currentEarningsDate)) params.set('earningsDate', String(_currentEarningsDate));
-      const query = params.toString() ? ('?' + params.toString()) : '';
-      const res = await fetch('/api/news/' + encodeURIComponent(_currentTicker) + query);
-      const data = await res.json();
-      if (data.error) {
-        container.innerHTML = '<p class="dimtext">Unable to fetch news.</p>';
-        return;
-      }
+      const data = await fetchCurrentTickerNews();
       container.innerHTML = newsHtml(data.news);
       _newsLoadedFor = _currentTicker;
     } catch (_) {
@@ -3022,7 +3217,7 @@
         : '<div style="font-size:20px;margin-bottom:6px">Score: <strong>' + (data.score*100).toFixed(1) + '% Bullish</strong></div>';
       const counts = '<div class="sent-subrow">Bullish: <strong>' + (data.bullish||0) + '</strong> &nbsp; Bearish: <strong>' + (data.bearish||0) + '</strong> &nbsp; Neutral: <strong>' + (data.neutral||0) + '</strong></div>';
       const samples = (Array.isArray(data.sample) && data.sample.length > 0)
-        ? '<div style="margin-top:8px">' + data.sample.slice(0,8).map(m=>('<div style="padding:8px 0;border-bottom:1px solid #eee"><div style="font-size:12px;color:#666">'+(m.user||'')+' &middot; '+(new Date(m.created_at).toLocaleTimeString())+'</div><div style="margin-top:4px">'+escapeHtml(m.body||'')+'</div><div style="font-size:12px;color:#888;margin-top:6px">Sentiment: <strong>'+(m.sentiment||'none')+'</strong></div></div>')).join('') + '</div>'
+        ? '<div style="margin-top:8px">' + data.sample.slice(0,8).map(m=>('<div style="padding:8px 0;border-bottom:1px solid #eee"><div style="font-size:12px;color:#666">'+escapeHtml(m.user||'')+' &middot; '+(new Date(m.created_at).toLocaleTimeString())+'</div><div style="margin-top:4px">'+escapeHtml(decodeSocialText(m.body))+'</div><div style="font-size:12px;color:#888;margin-top:6px">Sentiment: <strong>'+escapeHtml(m.sentiment && m.sentiment !== 'none' ? m.sentiment : 'Unlabeled')+'</strong></div></div>')).join('') + '</div>'
         : '<p class="dimtext">No recent messages available.</p>';
       container.innerHTML = scoreHtml + counts + samples;
     } catch (e) {
@@ -3169,12 +3364,356 @@
     return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');
   }
 
+  function decodeSocialText(text) {
+    const decoder = document.createElement('textarea');
+    decoder.innerHTML = String(text || '').replace(/</g, '&lt;');
+    return decoder.value;
+  }
+
+  function readLocalWatchlist() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('stock-tracker-watchlist') || '[]');
+      return Array.isArray(saved) ? saved.filter(symbol => typeof symbol === 'string') : [];
+    } catch (_) { return []; }
+  }
+
+  function renderLocalWatchlist() {
+    const saved = readLocalWatchlist();
+    const container = document.getElementById('localWatchlist');
+    container.hidden = saved.length === 0;
+    container.replaceChildren();
+    if (saved.length) {
+      const label = document.createElement('span');
+      label.className = 'dimtext';
+      label.textContent = 'Watchlist';
+      container.append(label);
+    }
+    for (const symbol of saved) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'market-group-btn';
+      button.textContent = symbol;
+      button.onclick = () => { tickerInput.value = symbol; doSearch(true); };
+      container.append(button);
+    }
+    const toggle = document.getElementById('watchlistToggle');
+    if (toggle) {
+      const active = saved.includes(_currentTicker);
+      toggle.textContent = active ? 'Remove from watchlist' : 'Add to watchlist';
+      toggle.onclick = () => {
+        const next = active ? saved.filter(symbol => symbol !== _currentTicker) : [...saved, _currentTicker];
+        try {
+          localStorage.setItem('stock-tracker-watchlist', JSON.stringify(next));
+          renderLocalWatchlist();
+        } catch (_) { toggle.textContent = 'Watchlist unavailable'; }
+      };
+    }
+  }
+
   /* ── live price update ── */
+  function quoteDetailsText(symbol, session, quote) {
+    const source = ({ 'yahoo-finance2': 'Yahoo Finance', yfinance: 'Yahoo Finance',
+      'yfinance-proxy': 'Yahoo Finance' })[quote?.source] || quote?.source || 'Source unavailable';
+    const asOf = quote?.asOf;
+    const date = asOf ? new Date(asOf) : null;
+    const time = typeof asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(asOf)
+      ? 'Published for ' + asOf
+      : date && Number.isFinite(date.getTime()) ? date.toLocaleString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
+      }) : 'Quote time unavailable';
+    return [symbol, session, source, time].filter(Boolean).join(' · ');
+  }
+
+  function renderStockQuoteDetails(data, includeExtended = true) {
+    const regular = document.getElementById('stockQuoteRegular');
+    const extended = document.getElementById('stockQuoteExtended');
+    if (!regular || !extended) return;
+    regular.textContent = quoteDetailsText(data.symbol || _currentTicker, 'Regular-session quote', data.quoteDetails?.regular);
+    if (includeExtended) {
+      const hasExtended = data.marketSession === 'extended' && Number(data.extendedPrice) > 0;
+      extended.hidden = !hasExtended;
+      extended.textContent = hasExtended ? quoteDetailsText(data.symbol || _currentTicker, 'Extended-session quote', data.quoteDetails?.extended) : '';
+    }
+  }
+
+  function renderDoubleBreakQuotes() {
+    if (!Number.isFinite(_tickerPrice) || _tickerPrice <= 0) return;
+    const quote = _tickerPrice.toFixed(2);
+    document.querySelectorAll('#technicalPatternsContainer [data-double-break-price]').forEach((row) => {
+      const price = Number(row.dataset.doubleBreakPrice);
+      const type = row.dataset.doubleBreakType;
+      const side = Number(quote) < price ? 'below' : Number(quote) > price ? 'above' : 'at';
+      const text = `Regular-session quote $${quote} · ${side} $${price.toFixed(2)} ${type}`;
+      if (row.textContent !== text) row.textContent = text;
+      row.hidden = false;
+    });
+  }
+
+  function renderTickerLevelCautions() {
+    const container = document.getElementById('tickerLevelCautions');
+    if (!container || !Number.isFinite(_tickerPrice) || _tickerPrice <= 0) return;
+    const distance = (level) => Math.abs(_tickerPrice / level.price - 1) * 100;
+    const labels = ['support', 'resistance'].flatMap((type) => {
+      const level = _tickerPriceLevels.filter((candidate) => candidate.type === type
+        && (type === 'support' ? candidate.price <= _tickerPrice : candidate.price >= _tickerPrice)
+        && distance(candidate) <= 5)
+        .sort((a, b) => distance(a) - distance(b) || b.date.localeCompare(a.date))[0];
+      if (!level) return [];
+      const price = (_cur === 'USD' ? '$' : _cur ? _cur + ' ' : '') + level.price.toFixed(2);
+      const heading = distance(level) < 0.05 ? 'At key ' : 'Approaching key ';
+      return [heading + type + ' at ' + price + ' · ' + distance(level).toFixed(1)
+        + '% away · Prior swing ' + level.date + '.'];
+    });
+    const text = labels.join('\n');
+    if (container.textContent !== text) container.textContent = text;
+    container.hidden = !text;
+  }
+
+  function currentSetupSummary(data, quote, currency) {
+    const formatPrice = (value) => (currency === 'USD' ? '$' : currency ? currency + ' ' : '') + value.toFixed(2);
+    const pattern = data.patterns?.[0];
+    if (!pattern) {
+      const expired = data.expiredConfirmation;
+      if (expired) {
+        const bullish = expired.direction === 'bullish';
+        const reason = expired.formationExpired
+          ? `Formed ${expired.endDate}, outside the last 10 trading sessions`
+          : 'Confirmation is outside the last four trading sessions';
+        return {
+          headline: `${bullish ? 'Breakout' : 'Breakdown'} aged out · ${expired.pattern}`,
+          detail: `Confirmed ${expired.confirmationDate} on a close ${bullish ? 'above' : 'below'} ${formatPrice(expired.trigger)} · ${reason} · Checked through ${data.asOf}`
+        };
+      }
+      const headline = data.status === 'insufficient_data' ? 'Insufficient chart history'
+        : data.confirmationFreshnessStatus === 'unavailable' ? 'Recent setups could not be verified'
+        : 'No recent setup qualifies';
+      return { headline, detail: data.asOf ? `Checked through the ${data.asOf} close` : '' };
+    }
+
+    const bullish = pattern.direction === 'bullish';
+    const direction = bullish ? 'above' : 'below';
+    const waiting = !pattern.confirmationDate;
+    const level = waiting ? null : pattern.levelContext;
+    const reversed = level?.doubleBreak && level.closeSide !== direction && level.closeSide !== 'at';
+    const status = waiting ? 'Waiting' : reversed ? 'Second break reversed' : bullish ? 'Bullish confirmed' : 'Bearish confirmed';
+    const price = level?.price ?? pattern.trigger;
+    const watch = waiting ? `Needs a ${pattern.timeframe === 'weekly' ? 'weekly ' : ''}close ${direction} ${formatPrice(price)}`
+      : `Watching ${level?.type || 'the pattern trigger'} at ${formatPrice(price)}`;
+    const gap = Number.isFinite(quote) && quote > 0 ? (quote / price - 1) * 100 : null;
+    const distance = gap === null ? '' : Math.abs(gap) < 0.05 ? ' · Quote at level'
+      : ` · Quote ${Math.abs(gap).toFixed(1)}% ${gap > 0 ? 'above' : 'below'}`;
+    const close = data.indicators?.close;
+    const checked = Number.isFinite(close) ? `${data.asOf} close ${formatPrice(close)}` : `Checked through ${data.asOf}`;
+    return {
+      headline: `${status} · ${pattern.pattern} · ${pattern.timeframe}`,
+      detail: `${watch}${distance} · ${checked}`
+    };
+  }
+
+  function renderCurrentSetup() {
+    const headline = document.getElementById('currentSetupHeadline');
+    const detail = document.getElementById('currentSetupDetail');
+    if (!headline || !detail || !_tickerTechnicalData) return;
+    const summary = currentSetupSummary(_tickerTechnicalData, _tickerPrice, _cur);
+    if (headline.textContent !== summary.headline) headline.textContent = summary.headline;
+    if (detail.textContent !== summary.detail) detail.textContent = summary.detail;
+  }
+
+  function drawPriceHistory(container, data, levels = []) {
+    const range = _tickerChartRange;
+    const toolbar = document.createElement('div');
+    toolbar.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0';
+    for (const [key, label] of tickerChartRanges) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'market-group-btn' + (range === key ? ' active' : '');
+      button.textContent = label;
+      button.setAttribute('aria-pressed', String(range === key));
+      button.onclick = () => {
+        _tickerChartRange = key;
+        loadPriceHistory(_currentTicker);
+        container.querySelector('[aria-pressed="true"]')?.focus();
+      };
+      toolbar.append(button);
+    }
+    if (!data || data.closes.length < 2) {
+      const message = document.createElement('div');
+      message.textContent = data ? 'Price history unavailable for this range.' : 'Loading chart…';
+      container.replaceChildren(toolbar, message);
+      return;
+    }
+
+    const { closes, timeZone } = data;
+    const intraday = range === '1d';
+    const change = (closes.at(-1).close / closes[0].close - 1) * 100;
+    const badge = document.createElement('strong');
+    badge.style.color = change > 0 ? '#4ade80' : change < 0 ? '#f87171' : '#cbd5e1';
+    badge.textContent = (change > 0 ? '+' : '') + change.toFixed(2) + '%';
+    badge.title = 'Change from the first to the latest price shown';
+    toolbar.append(badge);
+
+    const dateLabel = (date, options) => new Intl.DateTimeFormat('en-US', {
+      ...options, timeZone: timeZone || 'UTC'
+    }).format(new Date(intraday ? date : date + 'T00:00:00Z'));
+    const shortDate = (date) => dateLabel(date, intraday ? { hour: 'numeric', minute: '2-digit' }
+      : ['2y', '5y'].includes(range) ? { month: 'short', year: '2-digit' } : { month: 'short', day: 'numeric' });
+    const currency = _cur === 'USD' ? '$' : _cur ? _cur + ' ' : '';
+    const money = (price) => currency + price.toLocaleString('en-US', {
+      minimumFractionDigits: 2, maximumFractionDigits: 2
+    });
+    const chart = document.createElement('canvas');
+    const caption = document.createElement('div');
+    const legend = document.createElement('div');
+    legend.style.marginTop = '4px';
+    chart.tabIndex = 0;
+    chart.style.cssText = 'display:block;width:100%;height:222px;touch-action:pan-y';
+    chart.setAttribute('aria-label', 'Price history chart. Use left and right arrows to inspect a point.');
+    container.replaceChildren(toolbar, chart, caption, legend);
+
+    const width = Math.max(240, container.clientWidth);
+    const height = 222;
+    const scale = Math.min(window.devicePixelRatio || 1, 3);
+    chart.width = Math.round(width * scale);
+    chart.height = Math.round(height * scale);
+    const ctx = chart.getContext('2d');
+    ctx.scale(scale, scale);
+    ctx.font = '12px system-ui';
+    const closesOnly = closes.map(({ close }) => close);
+    const low = Math.min(...closesOnly), high = Math.max(...closesOnly);
+    const gap = Math.max((high - low) * 0.1, high * 0.005);
+    const min = low - gap, max = high + gap;
+    const rightLabel = Math.max(ctx.measureText(money(min)).width, ctx.measureText(money(max)).width);
+    const left = 8, right = width - rightLabel - 14, top = 14, bottom = height - 31;
+    const x = (i) => left + (right - left) * i / (closes.length - 1);
+    const y = (price) => bottom - (bottom - top) * (price - min) / (max - min);
+    const visibleLevels = levels.filter(({ price }) => price >= min && price <= max);
+    legend.textContent = levels.map(({ label, price }) => label + ' ' + money(price)
+      + (price < min || price > max ? ' (outside chart range)' : '')).join(' · ');
+
+    let activeIndex = closes.length - 1;
+    function paint(index) {
+      activeIndex = index;
+      ctx.clearRect(0, 0, width, height);
+      ctx.font = '12px system-ui';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const price = min + (max - min) * i / 4;
+        ctx.strokeStyle = '#263447';
+        ctx.beginPath(); ctx.moveTo(left, y(price)); ctx.lineTo(right, y(price)); ctx.stroke();
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(money(price), right + 7, y(price));
+      }
+      const ticks = width >= 550 ? 4 : 2;
+      for (let i = 0; i <= ticks; i++) {
+        const point = Math.round((closes.length - 1) * i / ticks);
+        ctx.fillStyle = '#94a3b8';
+        ctx.textAlign = i === 0 ? 'left' : i === ticks ? 'right' : 'center';
+        ctx.fillText(shortDate(closes[point].date), x(point), bottom + 17);
+      }
+      ctx.textAlign = 'left';
+
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = '#fbbf24';
+      for (const level of visibleLevels) {
+        ctx.beginPath(); ctx.moveTo(left, y(level.price)); ctx.lineTo(right, y(level.price)); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#60a5fa';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      closes.forEach((bar, i) => i ? ctx.lineTo(x(i), y(bar.close)) : ctx.moveTo(x(i), y(bar.close)));
+      ctx.stroke();
+
+      const active = closes[index];
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x(index), top); ctx.lineTo(x(index), bottom); ctx.stroke();
+      ctx.fillStyle = '#93c5fd';
+      ctx.beginPath(); ctx.arc(x(index), y(active.close), 4, 0, 2 * Math.PI); ctx.fill();
+      caption.textContent = intraday
+        ? dateLabel(active.date, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) + ' · ' + money(active.close)
+        : dateLabel(active.date, { month: 'short', day: 'numeric', year: 'numeric' }) + ' close · ' + money(active.close);
+    }
+    chart.onpointermove = chart.onpointerdown = (event) => {
+      const bounds = chart.getBoundingClientRect();
+      const selected = Math.round(((event.clientX - bounds.left) * width / bounds.width - left)
+        / (right - left) * (closes.length - 1));
+      paint(Math.max(0, Math.min(closes.length - 1, selected)));
+    };
+    chart.onkeydown = (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      paint(Math.max(0, Math.min(closes.length - 1, activeIndex + (event.key === 'ArrowLeft' ? -1 : 1))));
+    };
+    paint(activeIndex);
+  }
+
+  function renderTickerPriceHistory() {
+    const container = document.getElementById('tickerPriceChart');
+    if (!container) return;
+    const pattern = _tickerTechnicalData?.patterns?.[0];
+    const levels = [
+      { label: 'Pattern trigger', price: pattern?.trigger },
+      { label: pattern?.levelContext?.type ?? 'Nearby level', price: pattern?.levelContext?.price }
+    ].filter(({ price }) => Number.isFinite(price));
+    drawPriceHistory(container, _tickerChartData.get(_tickerChartRange), levels);
+  }
+
+  async function loadPriceHistory(symbol) {
+    const range = _tickerChartRange;
+    const cache = _tickerChartData;
+    const requests = _tickerChartRequests;
+    const key = symbol + ':' + range;
+    renderTickerPriceHistory();
+    if (cache.get(range)?.closes.length > 1) return;
+    try {
+      if (!requests.has(key)) {
+        const pending = fetch('/api/price-history/' + encodeURIComponent(symbol) + '?range=' + range).then(res => {
+          if (!res.ok) throw new Error('Chart unavailable');
+          return res.json();
+        }).finally(() => requests.delete(key));
+        requests.set(key, pending);
+      }
+      const data = await requests.get(key);
+      if (_tickerChartData !== cache || _currentTicker !== symbol) return;
+      cache.set(range, data);
+      if (_tickerChartRange === range) renderTickerPriceHistory();
+    } catch (_) {
+      if (_tickerChartData === cache && _currentTicker === symbol && _tickerChartRange === range) {
+        cache.set(range, { closes: [] });
+        renderTickerPriceHistory();
+      }
+    }
+  }
+
+  async function loadTickerSetupContext(symbol, container) {
+    try {
+      const res = await fetch('/api/technical-patterns/' + encodeURIComponent(symbol));
+      const data = await res.json();
+      if (!container.isConnected || _currentTicker !== symbol) return;
+      if (!res.ok || data.error) throw new Error('Unable to check the current setup');
+      _tickerTechnicalData = data;
+      renderTickerPriceHistory();
+      _tickerPriceLevels = data.priceLevels || [];
+      renderCurrentSetup();
+      renderTickerLevelCautions();
+    } catch (_) {
+      if (container.isConnected && _currentTicker === symbol) {
+        document.getElementById('currentSetupHeadline').textContent = 'Setup check unavailable';
+      }
+    }
+  }
+
   function updatePrice(price, currency, prevClose) {
     const pe = document.getElementById('priceValue');
     const be = document.getElementById('pctChange');
     if (!pe||!be) return;
     if (currency) _cur = currency;
+    _tickerPrice = price;
+    renderCurrentSetup();
+    renderTickerLevelCautions();
+    renderDoubleBreakQuotes();
     if (Number.isFinite(prevClose)) _prevClose = prevClose;
     pe.textContent = (_cur?_cur+' ':'')+fv(price);
     if (!_prevClose) { be.textContent='\u2014'; be.className='pct-badge pct-neutral'; return; }
@@ -3188,8 +3727,11 @@
     _poll = setInterval(() => {
       fetch('/api/ticker/'+encodeURIComponent(sym))
         .then(r=>r.json()).then(d=>{
-          const p=+d.regularMarketPrice;
-          if(Number.isFinite(p)) updatePrice(p,d.currency,+d.previousClose);
+          const p=Number(d.regularPrice ?? d.regularMarketPrice);
+          if (_currentTicker === sym && p > 0) {
+            updatePrice(p,d.currency,+d.previousClose);
+            renderStockQuoteDetails(d, false);
+          }
         }).catch(()=>{});
     }, 5000);
   }
@@ -3234,7 +3776,20 @@
   }
 
   /* ── main search ── */
-  async function doSearch() {
+  async function loadQuickQuote(symbol, container) {
+    try {
+      const response = await fetch('/api/quick-quote/' + encodeURIComponent(symbol));
+      if (!response.ok || !container.isConnected) return;
+      const quote = await response.json();
+      if (!container.isConnected) return;
+      container.textContent = quote.symbol + ' · ' + (quote.currency || '') + ' ' + quote.price.toFixed(2)
+        + ' · Regular-session quote from Yahoo Finance';
+    } catch (_) {
+      // The detailed search supplies its own quote or error message.
+    }
+  }
+
+  async function doSearch(scrollToResult = false) {
     const sym = tickerInput.value.trim().toUpperCase();
     if (!sym || inFlight) return;
     if (_poll) { clearInterval(_poll); _poll=null; }
@@ -3249,14 +3804,33 @@
     _recommendationCache = {};
     _tickerOptionsLoadedFor = '';
     _prevClose=null; _cur='';
+    _tickerPriceLevels = []; _tickerPrice = null;
+    _tickerTechnicalData = null;
+    _tickerChartData = new Map(); _tickerChartRequests = new Map(); _tickerChartRange = '3m';
     setLoading(true);
-    resultEl.innerHTML = '<div class="loading-msg">Fetching '+sym+'\u2026</div>';
+    resultEl.innerHTML = '<div class="loading-msg" role="status" id="searchQuote">Fetching '
+      + escapeHtml(sym) + '…</div>';
+    if (/^[A-Z0-9][A-Z0-9.-]{0,11}$/.test(sym)) {
+      resultEl.insertAdjacentHTML('beforeend', '<section class="metric price-history-card"><div class="m-label">'
+        + escapeHtml(sym) + ' price history</div><div id="tickerPriceChart" class="dimtext">Loading chart…</div></section>');
+      loadQuickQuote(sym, document.getElementById('searchQuote'));
+      loadPriceHistory(sym);
+    }
     try {
       const res  = await fetch('/api/ticker/'+encodeURIComponent(sym));
       const data = await res.json();
-      if (data.error) { resultEl.innerHTML='<p style="color:#f87171;padding:20px 0">'+data.error+'</p>'; return; }
+      if (!res.ok || data.error) {
+        resultEl.innerHTML = '<p role="status" style="color:#f87171;padding:20px 0">' + escapeHtml(data.error || 'Unable to load this stock.') + '</p>';
+        if (scrollToResult) resultEl.scrollIntoView({ block: 'start' });
+        return;
+      }
       const resolvedSym = (data && data.symbol) ? String(data.symbol).toUpperCase() : sym;
+      if (resolvedSym !== sym) {
+        _tickerChartData = new Map();
+        _tickerChartRange = '3m';
+      }
       _currentTicker = resolvedSym;
+      if (mobileMarketSnapshot.matches) document.getElementById('marketSnapshot').open = false;
       const tv = data.tradingView||{};
       const displayCompanyName = stripCompanySuffixes(data.shortName);
       _currentCompanyName = displayCompanyName;
@@ -3272,11 +3846,14 @@
         /* Price card */
         '<div class="price-card">'+
           '<div class="company-name"><span class="ticker-sym">'+resolvedSym+'</span>'+(displayCompanyName?'<span class="name-sep">\u00b7</span><span>'+displayCompanyName+'</span>':'')+'</div>'+
+          '<button type="button" id="watchlistToggle" class="market-group-btn" style="margin:8px 0"></button>'+
           '<div class="price-row">'+
             '<span id="priceValue" class="price-big">\u2014</span>'+
             '<span id="pctChange"  class="pct-badge pct-neutral">\u2014</span>'+
             '<span id="afterHoursInfo"></span>'+
           '</div>'+
+          '<details class="stock-quote-info"><summary><span class="quote-info-icon" aria-hidden="true">ⓘ</span>Quote details</summary>'+
+            '<div class="quote-details-content"><div id="stockQuoteRegular"></div><div id="stockQuoteExtended" hidden></div></div></details>'+
           '<div class="price-meta">'+
             '<span class="meta-chip"><span class="meta-label">Mkt Cap</span><span class="meta-value">'+fM(data.marketCap)+'</span></span>'+
             '<span class="meta-chip"><span class="meta-label">Prev Close</span><span class="meta-value">'+fv(data.previousClose)+'</span></span>'+
@@ -3285,7 +3862,16 @@
             '<span class="meta-chip"><span class="meta-label">52W Low</span><span class="meta-value meta-low">'+fv(data.fiftyTwoWeekLow)+'</span></span>'+
             '<span class="meta-chip"><span class="meta-label">Earnings</span><span class="meta-value">'+fDate(data.earningsDate)+'</span></span>'+
           '</div>'+
+          '<section class="metric" style="margin-top:12px" aria-label="Current setup" id="currentSetupCard">'+
+            '<div class="m-label">Current setup</div>'+
+            '<div role="status"><strong id="currentSetupHeadline">Checking chart history…</strong>'+
+            '<div id="currentSetupDetail" class="dimtext"></div></div>'+
+            '<button type="button" id="currentSetupDetails" class="tab-btn" style="margin-top:8px">View technicals</button>'+
+          '</section>'+
+          '<div id="tickerLevelCautions" role="status" hidden style="margin-top:8px;color:#fbbf24;white-space:pre-line"></div>'+
         '</div>'+
+        '<section class="metric price-history-card"><div class="m-label">Price history</div>'+
+          '<div id="tickerPriceChart" class="dimtext">Loading chart…</div></section>'+
 
         /* Tab buttons */
         '<div class="tabs-row">'+
@@ -3301,18 +3887,27 @@
         /* Single shared tab content area */
         '<div id="tab-content-area" class="panel-inner" style="display:none;margin-top:8px"></div>';
 
+      const peSource = data.metricSources?.forwardPE;
+      const fiscalYearEnd = data.forwardPeFiscalYearEnd;
+      const pegSource = data.metricSources?.pegRatio || data.metricSources?.peg;
+      const sourceName = (source) => source === 'yahoo-finance2' || source === 'yfinance' ? 'Yahoo Finance' : source;
+      const valuationSources = [
+        peSource ? 'Forward P/E from ' + sourceName(peSource) + (fiscalYearEnd ? ' · fiscal year ending ' + fiscalYearEnd : ' (fiscal period unspecified)') : '',
+        pegSource ? 'PEG from ' + sourceName(pegSource) : ''
+      ].filter(Boolean).join(' · ');
+
       // Pre-build content for each tab and store in a map for instant switching
       window._tabContentMap = {
         fundamentals:
           '<div class="panel-label">Fundamentals</div><div class="grid">'+
-            m('Forward P/E',fv(data.forwardPE))+m('PEG',fv(data.peg))+
+            m('Forward P/E (estimate)',fv(data.forwardPE))+m('Forward EPS (estimate)',fv(data.forwardEps))+m('PEG (provider estimate)',fv(data.peg))+
             m('EV / EBITDA',fv(data.evEbitda))+m('Enterprise Value',fM(data.enterpriseValue))+
             m('EBITDA',fM(data.ebitda))+m('Total Revenue',fB(data.totalRevenue))+
             m('Free Cash Flow',fB(data.freeCashflow))+m('Op. Cash Flow',fB(data.operatingCashflow))+
             m('Dividend Yield',frt(data.dividendYield))+m('FCF Yield',frt(data.fcfYield))+m('FCF Margin',frt(data.fcfMargin))+
             m('OCF Margin',frt(data.ocfMargin))+m('Debt / Equity',fv(data.debtToEquity))+
             m('Market Cap',fM(data.marketCap))+
-          '</div>',
+          '</div>' + (valuationSources ? '<p class="dimtext">' + escapeHtml(valuationSources) + '</p>' : ''),
         technicals:
           '<div class="panel-label">Technicals</div><div class="grid">'+
             m('RSI',fv(tv.rsi))+m('MA 50',tv.ma50?fv(tv.ma50):'N/A')+m('MA 200',tv.ma200?fv(tv.ma200):'N/A')+
@@ -3322,9 +3917,11 @@
           '<div id="technicalPatternsContainer"><p class="dimtext">Loading chart patterns…</p></div>',
         consensus:
           '<div class="panel-label">Consensus</div><div class="grid">'+
-            m('Rating',fR(tv.ratingLabel,tv.ratingScore))+
-            m('Avg Price Target',fv(data.avgPriceTarget))+m('High Target',fv(data.highPriceTarget))+m('Low Target',fv(data.lowPriceTarget))+
-          '</div>',
+            m('TradingView technical rating',fR(tv.ratingLabel,tv.ratingScore))+
+            m('Analyst average price target',fv(data.avgPriceTarget))+
+            m('Target vs quote', Number(data.avgPriceTarget) > 0 && Number(data.regularPrice ?? data.regularMarketPrice) > 0
+              ? ((Number(data.avgPriceTarget) / Number(data.regularPrice ?? data.regularMarketPrice) - 1) * 100).toFixed(1) + '%' : 'Unavailable')+m('High Target',fv(data.highPriceTarget))+m('Low Target',fv(data.lowPriceTarget))+
+          '</div><p class="dimtext">The technical rating reflects recent price indicators. The analyst target is a separate estimate, compared with the regular-session quote shown above.</p>',
         recommendation:
           '<div class="panel-label">Recommendation</div>'+
           '<div id="recommendationContainer"><p class="dimtext">Open this tab to build the options recommendation scorecard.</p></div>',
@@ -3342,51 +3939,34 @@
       async function loadAndRenderSentiment(sym) {
         try {
           const res = await fetch('/api/compare/' + encodeURIComponent(sym));
-          if (!res.ok) return;
+          if (!res.ok || _currentTicker !== sym) return;
           const j = await res.json();
+          if (_currentTicker !== sym) return;
           const comps = j.comparisons || {};
           const parts = [];
-          const sentimentClass = (s) => s === 'UP' ? 'delta-up' : s === 'DOWN' ? 'delta-down' : 'delta-neutral';
-          const fmtPct = (n) => {
-            if (n == null || !Number.isFinite(n)) return '';
-            const abs = Math.abs(n);
-            if (abs > 999) return (n < 0 ? '-' : '') + '999%+';
-            return (n > 0 ? '+' : '') + Number(n).toFixed(2) + '%';
-          };
           function add(label, key, fmt) {
             const c = comps[key];
             if (!c) return;
-            const isLowerBetter = key === 'forwardPE' || key === 'evEbitda';
-            const val = (c.value == null) ? 'N/A' : (fmt ? fmt(c.value) : String(c.value));
-            // Always use 5yr stock historical deviation for thumb — fall back to deviationPct only if stockHistAvg is missing
-            const histDev = c.deviationFromStockHistPct != null ? Number(Number(c.deviationFromStockHistPct).toFixed(2)) : null;
-            const dev = histDev ?? (c.stockHistAvg == null && c.deviationPct != null ? Number(Number(c.deviationPct).toFixed(2)) : null);
-            const rel = fmtPct(dev);
-            // Use the deviation sign for wording
-            const direction = (dev != null) ? (dev < 0 ? 'below' : dev > 0 ? 'above' : 'near') : '';
-            const displaySentiment = (dev == null)
-              ? 'AVERAGE'
-              : (isLowerBetter
-                ? (dev < 0 ? 'UP' : dev > 0 ? 'DOWN' : 'AVERAGE')
-                : (dev > 0 ? 'UP' : dev < 0 ? 'DOWN' : 'AVERAGE'));
-            const devClass = sentimentClass(displaySentiment);
+            const val = c.value == null ? 'Unavailable' : (fmt ? fmt(c.value) : String(c.value));
             const histWindow = c.stockHistWindow || '5yr';
-            const baselineLabel = c.stockHistAvg != null ? `vs ${histWindow} avg` : '';
-            const note = rel ? ` — <span class="${devClass}" title="vs ${histWindow} stock historical average">` + rel + ' ' + direction + (baselineLabel ? ' ' + baselineLabel : '') + '</span>' : '';
-            const emoji = displaySentiment === 'UP' ? '👍' : displaySentiment === 'DOWN' ? '👎' : '➡️';
-            parts.push('<div class="sent-row"><strong>' + label + '</strong><div>' + emoji + '<span style="margin-left:8px">' + val + note + '</span></div></div>');
+            parts.push('<div class="sent-row"><strong>' + label + '</strong><div>' + val + '</div></div>');
             // Show stock historical avg as the primary reference; sector avg is secondary
             const histStockVal = c.stockHistAvg != null ? (fmt ? fmt(c.stockHistAvg) : String(c.stockHistAvg)) : 'N/A';
-            parts.push('<div class="sent-subrow">' + histWindow + ' historical avg: <strong>' + histStockVal + '</strong></div>');
+            if (c.stockHistAvg != null) parts.push('<div class="sent-subrow">' + histWindow + ' historical avg: <strong>' + histStockVal + '</strong></div>');
             const sectorVal = c.sectorAvg != null ? (fmt ? fmt(c.sectorAvg) : String(c.sectorAvg)) : 'N/A';
-            parts.push('<div class="sent-subrow">Sector avg: <strong>' + sectorVal + '</strong></div>');
+            parts.push('<div class="sent-subrow">Stored sector reference: <strong>' + sectorVal + '</strong></div>');
           }
-          add('Forward P/E', 'forwardPE', v => Number.isFinite(v) ? v.toFixed(2) + 'x' : String(v));
+          add(fiscalYearEnd ? 'Forward P/E (FY ' + escapeHtml(fiscalYearEnd.slice(0, 4)) + ')' : 'Forward P/E', 'forwardPE', v => Number.isFinite(v) ? v.toFixed(2) + 'x' : String(v));
           add('EV/EBITDA', 'evEbitda', v => Number.isFinite(v) ? v.toFixed(2) + 'x' : String(v));
           add('FCF Margin', 'fcfMargin', v => Number.isFinite(v) ? (v * 100).toFixed(2) + '%' : String(v));
 
           if (parts.length > 0) {
-            const sentimentHtml = '<div class="panel-label">Historical and Sector Comparison</div>' + parts.join('');
+            const historyNote = ['forwardPE', 'evEbitda', 'fcfMargin'].some(key => comps[key]?.stockHistAvg != null)
+              ? '' : '<p class="dimtext">Historical valuation averages are unavailable for this stock.</p>';
+            const sentimentHtml = '<div class="panel-label">Historical and Sector Comparison</div>'
+              + historyNote + '<p class="dimtext">' + (j.sectorReferenceYear === 2026
+                ? 'Sector references use the 2026 benchmark set. Its observation date is unavailable.'
+                : 'The sector benchmark observation date is unavailable.') + '</p>' + parts.join('');
             // Prepend sentiment section to fundamentals content
             window._tabContentMap.fundamentals = sentimentHtml + window._tabContentMap.fundamentals;
             if (document.querySelector('.tab-btn.active')?.dataset?.tab === 'fundamentals') {
@@ -3399,8 +3979,15 @@
         }
       }
 
-      const regularNow = Number.isFinite(+data.regularPrice) ? +data.regularPrice : +data.regularMarketPrice;
-      if (Number.isFinite(regularNow)) updatePrice(regularNow, data.currency, +data.previousClose);
+      const regularNow = Number(data.regularPrice ?? data.regularMarketPrice);
+      if (regularNow > 0) updatePrice(regularNow, data.currency, +data.previousClose);
+      renderStockQuoteDetails(data);
+      renderLocalWatchlist();
+      if (scrollToResult) {
+        resultEl.scrollIntoView({ block: 'start' });
+      }
+      loadTickerSetupContext(resolvedSym, document.getElementById('currentSetupCard'));
+      loadPriceHistory(resolvedSym);
 
       // Populate after-hours badge and percent when extended price is present
       try {
@@ -3429,6 +4016,11 @@
       } catch (e) { /* silent */ }
       startPolling(resolvedSym);
       wireTabs();
+      document.getElementById('currentSetupDetails').onclick = () => {
+        const tab = document.querySelector('.tab-btn[data-tab="technicals"]');
+        tab.click();
+        tab.scrollIntoView({ block: 'nearest' });
+      };
       // auto-open Fundamentals so content is immediately visible
       const firstBtn = document.querySelector('.tab-btn[data-tab="fundamentals"]');
       if (wireTabs._show) wireTabs._show('fundamentals', firstBtn);
@@ -3439,10 +4031,15 @@
     } finally { setLoading(false); }
   }
 
-  fetchBtn.addEventListener('click', doSearch);
-  tickerInput.addEventListener('keydown', e=>{ if(e.key==='Enter') doSearch(); });
+  window.addEventListener('resize', renderTickerPriceHistory);
+  fetchBtn.addEventListener('click', () => doSearch(true));
+  tickerInput.addEventListener('keydown', e=>{ if(e.key==='Enter') doSearch(true); });
+  renderLocalWatchlist();
   registerStocktwitsDefaultAuth().catch(() => {});
   wireInsightsStripButtons();
+  document.getElementById('navOpportunities').onclick = () => {
+    if (_insightsStripMode !== 'opportunities') document.getElementById('opportunitiesToggleTitle').click();
+  };
   loadMarketIndices();
   setInterval(loadMarketIndices, 5 * 60 * 1000);
   loadOverallHeadlines();

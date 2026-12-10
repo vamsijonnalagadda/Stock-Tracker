@@ -7,15 +7,16 @@ import puppeteer from "puppeteer";
 import * as cheerio from "cheerio";
 import YahooFinance from "yahoo-finance2";
 import Parser from "rss-parser";
-import stringSimilarity from "string-similarity";
 import { fetchGoogleTickerNews } from "./news/tickerNews.js";
+import { summarizeNewsWeights } from './news/newsWeight.js';
 import { fetchOverallLatestNews } from "./news/latestNews.js";
 import fs from 'fs/promises';
 import { getSentiment, sentimentEmoji, deviationPercent, chooseMasterMetric } from './sector/sentiment.js';
 import { buildOptionsRecommendationScorecard, computeOptionsStructure } from './engines/optionsRecommendationEngine.js';
 import { buildInvestorRecommendationScorecard } from './engines/investorRecommendationEngine.js';
-import { analyzeTechnicalPatterns, weeklyBars } from './engines/technicalPatternEngine.js';
+import { analyzeTechnicalPatterns, recentPriceLevels, weeklyBars } from './engines/technicalPatternEngine.js';
 import { fetchDailyBars, fiveYearsAgo, relativeStrength20 } from './engines/technicalMarketData.js';
+import { usableOptionVolatility } from './engines/optionVolatility.js';
 import { expandMarketScanCatalog, readMarketScan, readMarketScanHistory, runMarketScan } from './engines/marketScan.js';
 import { renderMarketScanPdf } from './engines/marketScanReport.js';
 import * as cosmos from './db/cosmosClient.js';
@@ -976,84 +977,29 @@ function normalizeSymbolForStocktwits(rawSymbol) {
   return upper;
 }
 
-// Try to resolve a user-provided query to a canonical ticker symbol.
-// Strategy:
-// 1) Try a quick yfinance microservice probe for the uppercased input.
-// 2) If that fails, call Yahoo's search API and pick the top quote symbol.
+// Resolve exact symbols first and require a genuine name match for company searches.
 async function resolveTickerSymbol(query) {
-  const raw = (query || "").toString().trim();
-  const upper = raw.toUpperCase();
-  const yahooCandidate = normalizeSymbolForYahoo(upper);
-  // Fast probe: if yfinance returns reasonable data for the candidate, accept it.
-  try {
-    const probe = await fetchYFinance(yahooCandidate).catch(() => null);
-    if (probe && (probe.price?.regularMarketPrice != null || probe.financialData?.forwardPE != null)) {
-      return yahooCandidate;
-    }
-  } catch (e) {
-    // ignore and fall through to search
+  const input = String(query || '').trim();
+  const candidate = normalizeSymbolForYahoo(input);
+  const normalizeName = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const isTestListing = (name) => /\b(?:nasdaq test|test issue|test security|test fund)\b/i.test(name || '');
+  if (/^[A-Z0-9^][A-Z0-9.=^-]{0,19}$/.test(candidate)) {
+    const quote = await withTimeout(yahooFinanceClient.quote(candidate), 4000, 'ticker lookup').catch(() => null);
+    if (quote?.symbol?.toUpperCase() === candidate && !isTestListing(quote.longName || quote.shortName)) return candidate;
   }
 
-  // Use Yahoo Finance search endpoint as a fuzzy resolver
-  try {
-    const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(raw)}`;
-    const res = await fetch(url, { timeout: 6000, headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if (res.ok) {
-      const j = await res.json();
-      if (j && Array.isArray(j.quotes) && j.quotes.length > 0) {
-        const pick = j.quotes[0];
-        if (pick && pick.symbol) return pick.symbol.toUpperCase();
-      }
-    }
-  } catch (e) {
-    // ignore and fall back to raw
-  }
-
-  // Fallback: try a local fuzzy match against a small candidate set (watchlist + market indices)
-  try {
-    const candidates = new Set();
-    try {
-      const watch = JSON.parse(await fs.readFile('./data/stock_watchlist.json', 'utf8'));
-      (watch || []).forEach((s) => candidates.add(String(s).toUpperCase()));
-    } catch (e) {
-      // ignore missing watchlist
-    }
-    try {
-      MARKET_INDICES.forEach((mi) => {
-        if (Array.isArray(mi.symbols) && mi.symbols.length) mi.symbols.forEach((s) => candidates.add(String(s).toUpperCase()));
-        else if (mi.symbol) candidates.add(String(mi.symbol).toUpperCase());
-      });
-    } catch (e) {}
-
-    const inputLower = raw.toLowerCase();
-    const candArr = Array.from(candidates);
-    if (candArr.length > 0) {
-      // Score symbol text first
-      let scored = candArr.map((s) => ({ s, score: stringSimilarity.compareTwoStrings(inputLower, s.toLowerCase()) }));
-      scored.sort((a, b) => b.score - a.score);
-      // Probe top candidates' short names for better match
-      const top = scored.slice(0, 10);
-      let best = { symbol: top[0]?.s || upper, score: top[0]?.score || 0 };
-      for (const item of top) {
-        try {
-          const q = await fetchYFinance(item.s).catch(() => null);
-          const name = q?.price?.shortName || q?.price?.shortName || '';
-          if (name) {
-            const sscore = stringSimilarity.compareTwoStrings(inputLower, String(name).toLowerCase());
-            if (sscore > best.score) {
-              best = { symbol: item.s, score: sscore };
-            }
-          }
-        } catch (e) {}
-      }
-      // If similarity is strong enough, return that symbol
-      if (best.score > 0.45) return best.symbol;
-    }
-  } catch (e) {
-    // ignore fallback errors
-  }
-
-  return yahooCandidate;
+  const data = await withTimeout(yahooFinanceClient.search(input), 5000, 'company lookup');
+  const name = normalizeName(input);
+  const matches = (data.quotes || []).filter((result) => result.symbol && result.quoteType
+    && !isTestListing(result.longname || result.shortname));
+  const exact = matches.find((result) => result.symbol.toUpperCase() === candidate);
+  if (exact) return exact.symbol.toUpperCase();
+  const company = matches.find((result) => result.quoteType === 'EQUITY' && name
+    && [result.shortname, result.longname].some((label) => {
+      const normalized = normalizeName(label);
+      return normalized === name || normalized.startsWith(name + ' ');
+    }));
+  return company?.symbol.toUpperCase() ?? null;
 }
 
 async function fetchYahooFinanceAPI(ticker) {
@@ -1142,7 +1088,7 @@ async function fetchYahooFinance2TickerData(ticker) {
     withTimeout(yahooFinanceClient.quote(yahooSymbol), 7000, 'yahoo-finance2 quote'),
     withTimeout(
       yahooFinanceClient.quoteSummary(yahooSymbol, {
-        modules: ['financialData', 'defaultKeyStatistics', 'summaryDetail']
+        modules: ['financialData', 'defaultKeyStatistics', 'summaryDetail', 'earningsTrend']
       }),
       7000,
       'yahoo-finance2 quoteSummary'
@@ -1157,6 +1103,13 @@ async function fetchYahooFinance2TickerData(ticker) {
   const previousClose = safe(quote?.regularMarketPreviousClose ?? quote?.previousClose);
   const marketCap = safe(quote?.marketCap);
   const forwardPE = safe(keyStats?.forwardPE ?? financialData?.forwardPE);
+  const forwardEps = safe(quote?.epsForward);
+  const annualEstimates = (summary?.earningsTrend?.trend ?? []).filter(({ period, earningsEstimate }) =>
+    ['0y', '+1y'].includes(period) && forwardEps > 0
+    && Math.abs(earningsEstimate?.avg - forwardEps) < 0.00001);
+  const fiscalYearEnd = annualEstimates.length === 1 && currentPrice > 0 && forwardPE > 0
+    && Math.abs(currentPrice / forwardEps - forwardPE) <= 0.01
+    ? isoDateOnly(annualEstimates[0].endDate) : null;
   const pegRatio = safe(keyStats?.pegRatio ?? financialData?.pegRatio);
   const enterpriseValue = safe(keyStats?.enterpriseValue);
   const evToEbitda = safe(keyStats?.enterpriseToEbitda);
@@ -1181,6 +1134,8 @@ async function fetchYahooFinance2TickerData(ticker) {
     price: {
       regularMarketPrice: { raw: currentPrice },
       previousClose: { raw: previousClose },
+      regularMarketTime: quote?.regularMarketPrice > 0 ? quote.regularMarketTime : null,
+      extendedMarketTime: quote?.postMarketPrice > 0 ? quote.postMarketTime : quote?.preMarketTime,
       postMarketPrice: { raw: safe(quote?.postMarketPrice) },
       preMarketPrice: { raw: safe(quote?.preMarketPrice) },
       postMarketChangePercent: { raw: safe(quote?.postMarketChangePercent) },
@@ -1193,6 +1148,8 @@ async function fetchYahooFinance2TickerData(ticker) {
     },
     financialData: {
       forwardPE: { raw: forwardPE },
+      forwardEps: { raw: forwardEps },
+      forwardPeFiscalYearEnd: fiscalYearEnd,
       pegRatio: { raw: pegRatio },
       dividendYield: { raw: dividendYield },
       enterpriseValue: { raw: enterpriseValue },
@@ -1403,6 +1360,7 @@ async function fetchStrictTickerData(ticker) {
   ]);
 
   baseQuote.price.regularMarketPrice = { raw: currentPick.value };
+  baseQuote.price.regularMarketTime = null;
   baseQuote.price.previousClose = {
     raw: firstNonNull(
       baseQuote.price?.previousClose?.raw,
@@ -1619,6 +1577,8 @@ function computeMetrics(data, tradingView = {}) {
 
   return {
     forwardPE: safe(fin.forwardPE?.raw),
+    forwardEps: safe(fin.forwardEps?.raw),
+    forwardPeFiscalYearEnd: fin.forwardPeFiscalYearEnd ?? null,
     peg: safe(fin.pegRatio?.raw),
     dividendYield: normalizeYieldRatio(fin.dividendYield?.raw),
     evEbitda,
@@ -1704,7 +1664,13 @@ app.get("/api/cache/:symbol", (req, res) => {
 app.get("/api/ticker/:symbol", async (req, res) => {
   try {
     const requestedQuery = req.params.symbol;
-    const ticker = await resolveTickerSymbol(requestedQuery);
+    let ticker;
+    try {
+      ticker = await resolveTickerSymbol(requestedQuery);
+    } catch {
+      return res.status(503).json({ error: 'Ticker lookup is temporarily unavailable. Try again shortly.' });
+    }
+    if (!ticker) return res.status(404).json({ error: 'No ticker or company found for "' + requestedQuery + '".' });
     // Return cached value when fresh
     const key = ticker;
     const now = Date.now();
@@ -1721,6 +1687,7 @@ app.get("/api/ticker/:symbol", async (req, res) => {
         fiftyTwoWeekLow: cached.data.fiftyTwoWeekLow,
         earningsDate: cached.data.earningsDate,
         quoteSource: cached.data.quoteSource || "Unknown",
+        quoteDetails: sessionCached.quoteDetails,
         metricSources: cached.data.metricSources || null,
         regularPrice: sessionCached.regularPrice,
         previousClose: sessionCached.prevClose,
@@ -1750,6 +1717,7 @@ app.get("/api/ticker/:symbol", async (req, res) => {
           fiftyTwoWeekLow: finished.data.fiftyTwoWeekLow,
           earningsDate: finished.data.earningsDate,
           quoteSource: finished.data.quoteSource || "Unknown",
+          quoteDetails: sessionFinished.quoteDetails,
           metricSources: finished.data.metricSources || null,
           regularPrice: sessionFinished.regularPrice,
           previousClose: sessionFinished.prevClose,
@@ -1789,6 +1757,7 @@ app.get("/api/ticker/:symbol", async (req, res) => {
       fiftyTwoWeekLow: quote.fiftyTwoWeekLow,
       earningsDate: quote.earningsDate,
       quoteSource: quote.quoteSource || "Unknown",
+      quoteDetails: session.quoteDetails,
       metricSources: quote.metricSources || null,
       regularPrice: session.regularPrice,
       previousClose: session.prevClose,
@@ -1807,37 +1776,64 @@ app.get("/api/ticker/:symbol", async (req, res) => {
 
 // ── Market Indices ──────────────────────────────────────────────────────────
 const MARKET_INDICES = [
-  { symbol: "^GSPC",    label: "S&P 500", finnhubSymbols: ["SPY"] },
-  { symbol: "^IXIC",    label: "Nasdaq", finnhubSymbols: ["QQQ"] },
-  { symbol: "^DJI",     label: "Dow", finnhubSymbols: ["DIA"] },
+  { symbol: "^GSPC",    label: "S&P 500" },
+  { symbol: "^IXIC",    label: "Nasdaq" },
+  { symbol: "^DJI",     label: "Dow" },
+  { symbol: "^RUT",     label: "Russell 2000" },
   { symbol: "GC=F",     label: "Gold"       },
   { symbol: "SI=F",     label: "Silver"     },
-  { symbol: "^TNX",     label: "10Y"        },
-  { symbol: "DGS2",     label: "2Y", symbols: ["DGS2","^IRX"] },
+  { symbol: "HG=F",     label: "Copper" },
+  { symbol: "DGS10",    label: "10Y", treasuryTenor: 10 },
+  { symbol: "DGS2",     label: "2Y", treasuryTenor: 2 },
+  { symbol: "DGS30",    label: "30Y", treasuryTenor: 30 },
   { symbol: "CL=F",     label: "WTI"        },
-  { symbol: "BZ=F",     label: "Brent", symbols: ["BZ=F","BRT-USD","LCOc1","BNO"] },
+  { symbol: "NG=F",     label: "Natural gas" },
+  { symbol: "BZ=F",     label: "Brent" },
   { symbol: "^BSESN",   label: "Sensex"     },
-  { symbol: "BTC-USD",  label: "BTC", finnhubSymbols: ["BINANCE:BTCUSDT", "COINBASE:BTCUSD"] },
-  { symbol: "ETH-USD",  label: "ETH", finnhubSymbols: ["BINANCE:ETHUSDT", "COINBASE:ETHUSD"] },
+  { symbol: "^FTSE",    label: "FTSE 100"   },
+  { symbol: "BTC-USD",  label: "BTC" },
+  { symbol: "ETH-USD",  label: "ETH" },
+  { symbol: "EURUSD=X", label: "EUR/USD" },
+  { symbol: "JPY=X",    label: "USD/JPY" },
   { symbol: "USDINR=X", label: "USD/INR", finnhubSymbols: ["OANDA:USD_INR"] },
   { symbol: "^N225",    label: "Nikkei"     },
   { symbol: "^KS11",    label: "KOSPI"      },
   { symbol: "DX-Y.NYB", label: "Dollar Index" }
 ];
-const STOCKTWITS_INDEX_PROXY = {
-  'S&P 500': 'SPY',
-  'Nasdaq': 'QQQ',
-  'Dow': 'DIA'
-};
 let _marketCache = {};
 let _marketCacheAt = {};
 const MARKET_CACHE_TTL = 5 * 60_000; // 5 minutes
+
+async function fetchTreasuryYields(now) {
+  const month = new Date(now);
+  month.setUTCDate(1);
+  const load = async () => {
+    const monthKey = month.toISOString().slice(0, 7).replace('-', '');
+    const response = await fetch(`https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value_month=${monthKey}`, {
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) throw new Error(`Treasury yields HTTP ${response.status}`);
+    const $ = cheerio.load(await response.text(), { xmlMode: true });
+    return $('entry').toArray().map((entry) => ({
+      date: $(entry).find('d\\:NEW_DATE').text().slice(0, 10),
+      2: Number($(entry).find('d\\:BC_2YEAR').text()),
+      10: Number($(entry).find('d\\:BC_10YEAR').text()),
+      30: Number($(entry).find('d\\:BC_30YEAR').text())
+    }));
+  };
+  let rows = await load();
+  if (rows.filter((row) => row.date && row[2] > 0 && row[10] > 0).length < 2) {
+    month.setUTCMonth(month.getUTCMonth() - 1);
+    rows = [...await load().catch(() => []), ...rows];
+  }
+  return rows.filter((row) => /^\d{4}-\d{2}-\d{2}$/.test(row.date)).sort((a, b) => a.date.localeCompare(b.date));
+}
 
 app.get("/api/market-indices", async (req, res) => {
   try {
     const group = String(req.query.group || '').toUpperCase();
     const groupLabels = {
-      US: new Set(['S&P 500', 'Nasdaq', 'Dow'])
+      US: new Set(['S&P 500', 'Nasdaq', 'Dow', 'Russell 2000'])
     };
     const selected = groupLabels[group]
       ? MARKET_INDICES.filter((idx) => groupLabels[group].has(String(idx.label || '')))
@@ -1847,36 +1843,18 @@ app.get("/api/market-indices", async (req, res) => {
     if (_marketCache[cacheKey] && _marketCacheAt[cacheKey] && now - _marketCacheAt[cacheKey] < MARKET_CACHE_TTL) {
       return res.json(_marketCache[cacheKey]);
     }
+    const treasuryRows = selected.some((idx) => idx.treasuryTenor)
+      ? fetchTreasuryYields(now).catch(() => []) : null;
     const results = await Promise.all(
       selected.map(async (idx) => {
         const cleanLabel = String(idx.label || '').trim().replace(/-+$/,'');
-
-        // Fast path: use Yahoo proxy ETFs for major US indices, including extended-hours.
-        const stProxy = STOCKTWITS_INDEX_PROXY[cleanLabel] || null;
-        if (stProxy) {
-          try {
-            const proxy = await fetchYahooProxyQuote(stProxy);
-            const { price, change, changePct, regularPrice, extendedPrice, marketSession } = proxy;
-
-            if (price != null) {
-              return {
-                symbol: stProxy,
-                label: cleanLabel,
-                price,
-                change,
-                changePct,
-                regularPrice,
-                extendedPrice,
-                marketSession,
-                prevClose: proxy.prevClose,
-                regularChangePct: proxy.regularChangePct,
-                extendedChangePct: proxy.extendedChangePct,
-                source: 'Yahoo Finance proxy ETF'
-              };
-            }
-          } catch (_) {
-            // fall through to yfinance candidates
-          }
+        if (idx.treasuryTenor) {
+          const tenor = idx.treasuryTenor;
+          const [previous, latest] = (await treasuryRows).filter((row) => Number.isFinite(row[tenor]) && row[tenor] > 0).slice(-2);
+          const current = latest || previous;
+          const changeBps = latest ? Math.round((latest[tenor] - previous[tenor]) * 100) : null;
+          return { symbol: idx.symbol, label: cleanLabel, price: current?.[tenor] ?? null,
+            changeBps, unit: 'yield', source: current ? 'U.S. Treasury' : null, asOf: current?.date ?? null };
         }
 
         const candidates = Array.isArray(idx.symbols) && idx.symbols.length > 0 ? idx.symbols : [idx.symbol];
@@ -1888,7 +1866,7 @@ app.get("/api/market-indices", async (req, res) => {
         let provider = 'yfinance';
 
         const isPlausibleIndexPrice = (label, numericPrice) => {
-          if (numericPrice == null || !Number.isFinite(numericPrice)) return false;
+          if (!Number.isFinite(numericPrice) || numericPrice <= 0) return false;
           const labelUpper = String(label || '').toUpperCase();
           if (labelUpper.includes('BRENT') || labelUpper.includes('WTI') || labelUpper.includes('OIL')) {
             return numericPrice > 1;
@@ -1897,7 +1875,7 @@ app.get("/api/market-indices", async (req, res) => {
         };
 
         // Try Finnhub first for low-latency index values (best-effort)
-        if (typeof fetchFinnhubIndexQuote === 'function') {
+        if (!idx.symbol.startsWith('^') && !idx.symbol.endsWith('-USD') && typeof fetchFinnhubIndexQuote === 'function') {
           for (const s of finnhubCandidates) {
             try {
               const fh = await fetchFinnhubIndexQuote(s).catch(() => null);
@@ -1925,7 +1903,8 @@ app.get("/api/market-indices", async (req, res) => {
                   regularPrice: yf2.regularPrice,
                   extendedPrice: yf2.extendedPrice,
                   regularChangePct: yf2.regularChangePct,
-                  extendedChangePct: yf2.extendedChangePct
+                  extendedChangePct: yf2.extendedChangePct,
+                  asOf: yf2.asOf
                 };
                 provider = 'yahoo-finance2';
                 break;
@@ -1947,7 +1926,7 @@ app.get("/api/market-indices", async (req, res) => {
               const numericPrice = (price == null) ? null : (typeof price === 'number' ? price : Number(price));
               if (isPlausibleIndexPrice(idx.label, numericPrice)) {
                 chosen = s;
-                q = qq;
+                q = { ...qq, regularMarketPrice: numericPrice };
                 provider = 'yfinance';
                 break;
               }
@@ -1956,30 +1935,12 @@ app.get("/api/market-indices", async (req, res) => {
             }
           }
         }
-        // For Brent specifically, prefer the canonical BZ=F spot quote if available
-        try {
-          const labelUpper = String(idx.label || '').toUpperCase();
-          if (labelUpper.includes('BRENT')) {
-            const r2 = await fetch(`${YFINANCE_SERVICE_URL}/quote/${encodeURIComponent('BZ=F')}`, { timeout: 8000 });
-            if (r2.ok) {
-              const qq2 = await r2.json();
-              const p2 = qq2.regularMarketPrice ?? null;
-              const pn2 = (p2 == null) ? null : (typeof p2 === 'number' ? p2 : Number(p2));
-              if (pn2 != null && pn2 > 1) {
-                chosen = 'BZ=F';
-                q = qq2;
-                provider = 'yfinance';
-              }
-            }
-          }
-        } catch (e) {
-          // ignore and continue with previously chosen candidate
-        }
         const price = q?.regularMarketPrice ?? null;
         const prevClose = q?.regularMarketPreviousClose ?? null;
         const change = (price != null && prevClose != null) ? price - prevClose : null;
         const changePct = (change != null && prevClose) ? (change / prevClose) * 100 : null;
-        return { symbol: chosen || idx.symbol, label: cleanLabel, price, change, changePct, source: provider };
+        return { symbol: chosen || idx.symbol, label: cleanLabel, price, change, changePct,
+          source: price == null ? null : provider, asOf: q?.asOf ?? null, quoteSession: q?.marketSession ?? null };
       })
     );
     _marketCache[cacheKey] = { indices: results };
@@ -2126,10 +2087,12 @@ app.get('/api/compare/:symbol', async (req, res) => {
       || 'S&P500';
 
     // Load sector averages: cached values override seed, but seed guarantees defaults.
+    let sectorSeed = {};
     let sectorData = {};
     try {
       const seed = await fs.readFile('./data/sector_averages_2026.json', 'utf8');
-      sectorData = { ...sectorData, ...(JSON.parse(seed || '{}')) };
+      sectorSeed = JSON.parse(seed || '{}');
+      sectorData = { ...sectorSeed };
     } catch (_) {}
     try {
       const raw = await fs.readFile('./data/sector_averages.json', 'utf8');
@@ -2145,6 +2108,7 @@ app.get('/api/compare/:symbol', async (req, res) => {
       || sectorData['S&P500']
       || sectorData['SP500']
     );
+    const sectorReferenceYear = sectorAvg && Object.values(sectorSeed).includes(sectorAvg) ? 2026 : null;
     // Historical averages: prefer explicit historical sector values if present
     const histAvg = sectorData && (sectorData[sectorKey]?.histForwardPE ? sectorData[sectorKey] : sectorAvg);
 
@@ -2540,7 +2504,7 @@ app.get('/api/compare/:symbol', async (req, res) => {
       deviationFromStockHistPct: null
     });
 
-    res.json({ symbol, sector: sectorKey, comparisons });
+    res.json({ symbol, sector: sectorKey, sectorReferenceYear, comparisons });
   } catch (error) {
     res.status(500).json({ error: error.message || 'Unable to compare metrics' });
   }
@@ -2741,6 +2705,10 @@ async function fetchYahooFinance2Quote(symbol) {
     prevClose,
     regularChangePct,
     extendedChangePct,
+    regularAsOf: quote.regularMarketPrice > 0 ? quote.regularMarketTime : null,
+    extendedAsOf: quote.postMarketPrice > 0 ? quote.postMarketTime : quote.preMarketTime,
+    asOf: marketSession === 'extended' ? (quote.postMarketPrice > 0 ? quote.postMarketTime : quote.preMarketTime)
+      : quote.regularMarketTime,
     source: 'yahoo-finance2'
   };
 }
@@ -2820,10 +2788,19 @@ async function computeTickerSessionFields(ticker, quoteData) {
   let regularPrice = localRegular;
   let prevClose = localPrevClose;
   let extendedPrice = localExtended;
+  const localSource = quoteData?.metricSources?.currentPrice || quoteData?.metricSources?.regularMarketPrice
+    || quoteData?.quoteSource;
+  const quoteDetails = {
+    regular: { source: localSource, asOf: quoteData?.price?.regularMarketTime ?? null },
+    extended: { source: quoteData?.quoteSource === 'Strict source policy' ? null : quoteData?.quoteSource,
+      asOf: quoteData?.price?.extendedMarketTime ?? null }
+  };
 
   // Enrich with proxy quote so searched tickers can consistently show after-hours.
   try {
     const proxy = await fetchYahooProxyQuote(ticker);
+    if (regularPrice == null) quoteDetails.regular = { source: proxy.source, asOf: proxy.regularAsOf ?? null };
+    if (extendedPrice == null) quoteDetails.extended = { source: proxy.source, asOf: proxy.extendedAsOf ?? null };
     regularPrice = firstPositiveFinite(regularPrice, proxy.regularPrice);
     prevClose = firstPositiveFinite(prevClose, proxy.prevClose);
     extendedPrice = firstPositiveFinite(extendedPrice, proxy.extendedPrice);
@@ -2846,6 +2823,7 @@ async function computeTickerSessionFields(ticker, quoteData) {
     regularPrice,
     prevClose,
     extendedPrice,
+    quoteDetails,
     regularChangePct,
     extendedChangePct,
     marketState,
@@ -4233,7 +4211,7 @@ async function buildEarningsDaysFromRows(rawRows, options = {}) {
   return byDay;
 }
 
-async function refreshWeeklyEarningsCalendar(reason = 'job') {
+async function refreshWeeklyEarningsCalendar(reason = 'job', { persistToCosmos = false } = {}) {
   const now = new Date();
   const targetWeekStart = getTargetWeekStart(now);
   const targetWeekStartIso = isoDateLocal(targetWeekStart);
@@ -4259,7 +4237,7 @@ async function refreshWeeklyEarningsCalendar(reason = 'job') {
     const twoWeeksMonday = new Date(targetWeekStart);
     twoWeeksMonday.setDate(twoWeeksMonday.getDate() + 7);
     const twoWeeksStartIso = isoDateLocal(twoWeeksMonday);
-    if (nextWeekEarningsCache.weekStart !== twoWeeksStartIso) {
+    if (persistToCosmos || nextWeekEarningsCache.weekStart !== twoWeeksStartIso) {
       const range2 = getWeekRangeFromStart(twoWeeksMonday);
       const rawRows2 = await fetchFinnhubEarningsCalendar(range2.fromIso, range2.toIso);
       const byDay2 = rawRows2.length > 0
@@ -4276,8 +4254,19 @@ async function refreshWeeklyEarningsCalendar(reason = 'job') {
         days: byDay2
       };
     }
-  } catch (_) {
+  } catch (error) {
+    if (persistToCosmos) throw error;
     // best effort prewarm only
+  }
+
+  if (persistToCosmos) {
+    const saved = await Promise.all([
+      cosmos.saveEarningsWeek(weeklyEarningsCache),
+      cosmos.saveEarningsNext(nextWeekEarningsCache)
+    ]);
+    if (!saved.every(Boolean)) throw new Error('Unable to save both earnings calendars to Cosmos DB');
+    console.log(`[EarningsSync] Saved ${weeklyEarningsCache.weekStart} and ${nextWeekEarningsCache.weekStart} to Cosmos DB`);
+    return;
   }
 
   earningsRefreshState.lastWeeklyRefreshWeekStart = targetWeekStartIso;
@@ -5050,7 +5039,7 @@ function normalizeOptionContract(contract, symbol, type, expirationDate) {
   const openInterest = safe(contract.openInterest);
   const bid = safe(contract.bid);
   const ask = safe(contract.ask);
-  const impliedVolatility = safe(contract.impliedVolatility);
+  const impliedVolatility = usableOptionVolatility(safe(contract.impliedVolatility));
   return {
     symbol,
     contract: contract.contractSymbol || null,
@@ -5358,7 +5347,7 @@ async function maybeRefreshActiveOptionsToday(reason = 'job') {
   return getActiveOptionsTodaySnapshot();
 }
 
-async function refreshActiveOptionsToday() {
+async function refreshActiveOptionsToday({ persistToCosmos = false } = {}) {
   const apiKey = getAlphaVantageKey();
   let rawItems = [];
   let alphaVantageStatus = 'degraded';
@@ -5472,7 +5461,9 @@ async function refreshActiveOptionsToday() {
     sourceStatus,
     items
   };
-  await saveActiveOptionsTodayToDisk();
+  if (persistToCosmos) {
+    if (!await cosmos.saveActiveOptionsToday(activeOptionsTodayCache)) throw new Error('Unable to save today’s options to Cosmos DB');
+  } else await saveActiveOptionsTodayToDisk();
   return getActiveOptionsTodaySnapshot();
 }
 
@@ -5735,12 +5726,16 @@ function getActiveOptionsSnapshot() {
   };
 }
 
-async function refreshActiveOptions() {
+async function refreshActiveOptions({ persistToCosmos = false } = {}) {
   const sourceStatus = { alphaVantage: 'degraded', yahooFinance: 'degraded' };
   const topSymbols = await fetchAlphaVantageMostActiveTickers(ACTIVE_OPTIONS_TOP_SYMBOLS);
   sourceStatus.alphaVantage = topSymbols.status;
 
-  const symbols = topSymbols.symbols || [];
+  let symbols = topSymbols.symbols || [];
+  if (persistToCosmos && symbols.length === 0) {
+    const proxy = await fetchYahooMostActiveProxy(ACTIVE_OPTIONS_TOP_SYMBOLS);
+    symbols = proxy.map((row) => row.ticker);
+  }
   let yahooSuccess = 0;
   const contracts = [];
   for (const symbol of symbols) {
@@ -5783,7 +5778,9 @@ async function refreshActiveOptions() {
     sourceStatus,
     items: sorted
   };
-  await saveActiveOptionsToDisk();
+  if (persistToCosmos) {
+    if (!await cosmos.saveActiveOptions(activeOptionsCache)) throw new Error('Unable to save active options to Cosmos DB');
+  } else await saveActiveOptionsToDisk();
   return getActiveOptionsSnapshot();
 }
 
@@ -5888,7 +5885,7 @@ function opportunityAtmIv(chain, spot) {
   const closest = [chain?.calls, chain?.puts].flatMap((side) => {
     if (!Array.isArray(side)) return [];
     const quoted = side.map((contract) => ({
-      strike: safe(contract.strike), iv: safe(contract.impliedVolatility),
+      strike: safe(contract.strike), iv: usableOptionVolatility(safe(contract.impliedVolatility)),
       bid: safe(contract.bid), ask: safe(contract.ask)
     })).filter(({ strike, iv, bid, ask }) => Number.isFinite(strike) && Math.abs(strike - spot) <= spot * 0.05
       && Number.isFinite(iv) && iv >= 0.05 && iv <= 2
@@ -5899,33 +5896,43 @@ function opportunityAtmIv(chain, spot) {
   return average(closest);
 }
 
-async function buildOpportunityMetrics(asset, benchmark) {
-  const symbol = String(asset?.symbol || '').toUpperCase();
-  const yahooSymbol = normalizeSymbolForYahoo(symbol);
-  const [quote, chartPayload, optionsSnap] = await Promise.all([
-    withTimeout(yahooFinanceClient.quote(yahooSymbol), 8000, 'opportunities quote').catch(() => null),
-    withTimeout(
-      yahooFinanceClient.chart(yahooSymbol, {
-        period1: addDaysIso(isoDateLocal(new Date()), -365),
-        period2: isoDateLocal(new Date()),
-        interval: '1d'
-      }),
-      12000,
-      'opportunities chart'
-    ).catch(() => null),
-    fetchNearestOptionsSnapshot(symbol).catch(() => null)
-  ]);
+async function fetchOpportunityPriceHistory(symbol, timeoutMs = 12000) {
+  return withTimeout(yahooFinanceClient.chart(symbol, {
+    period1: addDaysIso(isoDateLocal(new Date()), -365),
+    period2: isoDateLocal(new Date()),
+    interval: '1d'
+  }), timeoutMs, 'opportunities chart').catch(() => null);
+}
 
+function opportunityPriceHistory(chartPayload) {
   const bars = (chartPayload?.quotes || []).map((bar) => ({
     date: isoDateOnly(bar.date), close: safe(bar.close)
   })).filter(({ date, close }) => date && Number.isFinite(close) && close > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
-  const closes = bars.map(({ close }) => close);
+  return {
+    closes: bars.map(({ close }) => close),
+    return20: bars.length >= 21 ? (bars.at(-1).close / bars.at(-21).close - 1) * 100 : null,
+    returnWindow: bars.length >= 21 ? `${bars.at(-21).date}/${bars.at(-1).date}` : null
+  };
+}
+
+async function buildOpportunityMetrics(asset) {
+  const symbol = String(asset?.symbol || '').toUpperCase();
+  const yahooSymbol = normalizeSymbolForYahoo(symbol);
+  const isSector = asset.assetType === 'Sector';
+  const [quote, chartPayload, optionsSnap] = await Promise.all([
+    isSector ? null : withTimeout(yahooFinanceClient.quote(yahooSymbol), 8000, 'opportunities quote').catch(() => null),
+    fetchOpportunityPriceHistory(yahooSymbol, isSector ? 5000 : undefined),
+    isSector ? null : fetchNearestOptionsSnapshot(symbol).catch(() => null)
+  ]);
+
+  const { closes, return20, returnWindow } = opportunityPriceHistory(chartPayload);
 
   const price = safe(quote?.regularMarketPrice)
     ?? safe(quote?.postMarketPrice)
     ?? safe(quote?.previousClose)
     ?? safe(optionsSnap?.quotePrice)
+    ?? (isSector ? closes.at(-1) : null)
     ?? null;
 
   const sma50 = closes.length >= 50 ? average(closes.slice(-50)) : null;
@@ -5933,12 +5940,6 @@ async function buildOpportunityMetrics(asset, benchmark) {
   const rsi = computeRsi(closes, 14);
   const low20 = closes.length >= 20 ? Math.min(...closes.slice(-20)) : null;
   const high20 = closes.length >= 20 ? Math.max(...closes.slice(-20)) : null;
-  const return20 = closes.length >= 21
-    ? (((closes[closes.length - 1] - closes[closes.length - 21]) / closes[closes.length - 21]) * 100)
-    : null;
-  const returnWindow = closes.length >= 21 ? `${bars.at(-21).date}/${bars.at(-1).date}` : null;
-  const relStrength20 = returnWindow && returnWindow === benchmark?.returnWindow
-    ? return20 - benchmark.return20 : null;
 
   const isNearSupport = Number.isFinite(price) && Number.isFinite(low20) && Math.abs(price / low20 - 1) <= 0.03;
   const isNearResistance = Number.isFinite(price) && Number.isFinite(high20) && Math.abs(price / high20 - 1) <= 0.03;
@@ -5963,8 +5964,7 @@ async function buildOpportunityMetrics(asset, benchmark) {
     sma50,
     sma200,
     return20,
-    returnWindow,
-    relativeStrength20: relStrength20
+    returnWindow
   };
 }
 
@@ -5990,16 +5990,17 @@ app.get('/api/opportunities', async (req, res) => {
       return res.json({ assetType, updatedAt: Date.now(), fromCache: false, items: [] });
     }
 
-    const spyBase = await buildOpportunityMetrics({ symbol: 'SPY', companyName: 'SPY', assetType: 'ETF' }, null)
-      .catch(() => null);
-
-    const settled = await Promise.allSettled(
-      universe.map((asset) => buildOpportunityMetrics(asset, spyBase))
-    );
+    const [spyChart, settled] = await Promise.all([
+      fetchOpportunityPriceHistory('SPY', assetType === 'sectors' ? 5000 : undefined),
+      Promise.allSettled(universe.map(buildOpportunityMetrics))
+    ]);
+    const spyBase = opportunityPriceHistory(spyChart);
 
     let allMetrics = settled
       .map((r) => (r.status === 'fulfilled' ? r.value : null))
-      .filter(Boolean);
+      .filter(Boolean)
+      .map((row) => ({ ...row, relativeStrength20: row.returnWindow && row.returnWindow === spyBase.returnWindow
+        ? row.return20 - spyBase.return20 : null }));
 
     if (assetType === 'stocks') {
       allMetrics = allMetrics.filter((m) => {
@@ -6209,6 +6210,7 @@ app.get('/api/market-scan', async (_req, res) => {
       return res.status(409).json({ error: 'The saved market scan predates the four-session filter; run a new scan.' });
     }
     const { catalog, ...summary } = report;
+    res.set('Cache-Control', 'private, max-age=60');
     return res.json({ ...summary, setups: Array.isArray(catalog) ? expandMarketScanCatalog(catalog) : null,
       latestAttempt: marketScanAttempt });
   } catch (error) {
@@ -6296,6 +6298,7 @@ async function getTechnicalPatterns(symbol) {
       relativeStrength20: relativeStrength,
       benchmarkStatus,
       confirmationFreshnessStatus,
+      priceLevels: recentPriceLevels(bars),
       ...analyzeTechnicalPatterns(bars, now, { sessionDates })
     };
     technicalPatternCache.set(symbol, { result, expiresAt: Date.now() + 15 * 60 * 1000 });
@@ -6309,6 +6312,65 @@ async function getTechnicalPatterns(symbol) {
     technicalPatternInFlight.delete(symbol);
   }
 }
+
+app.get('/api/quick-quote/:symbol', async (req, res) => {
+  const symbol = String(req.params.symbol || '').toUpperCase();
+  if (!/^[A-Z0-9][A-Z0-9.-]{0,11}$/.test(symbol)) return res.sendStatus(400);
+  try {
+    const quote = await withTimeout(yahooFinanceClient.quote(normalizeSymbolForYahoo(symbol)), 4000, 'quick quote');
+    const price = firstPositiveFinite(quote.regularMarketPrice);
+    if (!price) return res.sendStatus(404);
+    return res.json({ symbol: quote.symbol, price, currency: quote.currency, asOf: quote.regularMarketTime });
+  } catch {
+    return res.sendStatus(502);
+  }
+});
+
+app.get('/api/price-history/:symbol', async (req, res) => {
+  const symbol = String(req.params.symbol || '').toUpperCase();
+  if (symbol !== '^GSPC' && !/^[A-Z0-9][A-Z0-9.-]{0,11}$/.test(symbol)) {
+    return res.status(400).json({ error: 'Invalid ticker symbol' });
+  }
+  const range = String(req.query.range || '3m').toLowerCase();
+  const monthsByRange = new Map([['1m', 1], ['3m', 3], ['6m', 6], ['1y', 12], ['2y', 24], ['5y', 60]]);
+  if (!monthsByRange.has(range) && range !== '1d' && range !== '1w') {
+    return res.status(400).json({ error: 'Unsupported chart range' });
+  }
+  try {
+    const now = new Date();
+    if (range === '1d') {
+      const start = new Date(now.getTime() - 7 * 86400000);
+      const chart = await withTimeout(yahooFinanceClient.chart(normalizeSymbolForYahoo(symbol), {
+        period1: start, period2: now, interval: '5m', includePrePost: false
+      }), 8000, 'intraday price history');
+      const timeZone = chart.meta.exchangeTimezoneName || 'America/New_York';
+      const session = new Intl.DateTimeFormat('en-CA', { timeZone, dateStyle: 'short' });
+      const points = chart.quotes.filter(({ close, date }) => close > 0 && Number.isFinite(+date));
+      const last = points.at(-1);
+      const closes = last ? points.filter(({ date }) => session.format(date) === session.format(last.date))
+        .map(({ date, close }) => ({ date: date.toISOString(), close })) : [];
+      res.set('Cache-Control', 'public, max-age=60');
+      return res.json({ symbol, range, timeZone, closes });
+    }
+
+    const start = new Date(now);
+    if (range === '1w') start.setUTCDate(start.getUTCDate() - 15);
+    else {
+      const day = start.getUTCDate();
+      start.setUTCDate(1);
+      start.setUTCMonth(start.getUTCMonth() - monthsByRange.get(range));
+      const lastDay = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
+      start.setUTCDate(Math.min(day, lastDay));
+    }
+    const { bars } = await withTimeout(fetchDailyBars(yahooFinanceClient, symbol, start.toISOString().slice(0, 10), now), 8000, 'price history');
+    const selected = range === '1w' ? bars.slice(-5) : bars;
+    const sampled = range === '5y' ? selected.filter((_, index) => index % 5 === 0 || index === selected.length - 1) : selected;
+    res.set('Cache-Control', 'public, max-age=300');
+    return res.json({ symbol, range, closes: sampled.map(({ date, close }) => ({ date, close })) });
+  } catch {
+    return res.status(502).json({ error: 'Price chart unavailable' });
+  }
+});
 
 app.get('/api/technical-patterns/:symbol', async (req, res) => {
   const symbol = String(req.params.symbol || '').toUpperCase();
@@ -6516,7 +6578,8 @@ app.get('/api/options/:symbol/chain', async (req, res) => {
       }
     }
 
-    for (const expTs of datesToFetch) {
+    const pendingDates = datesToFetch.filter((ts) => ts !== toEpochSec(nearestChain?.expirationDate));
+    const loadExpiry = async (expTs) => {
       try {
         const expIso = new Date(Number(expTs) * 1000).toISOString().slice(0, 10);
         const chainData = await withTimeout(
@@ -6525,7 +6588,7 @@ app.get('/api/options/:symbol/chain', async (req, res) => {
           'yf-options-exp'
         );
         const chain = Array.isArray(chainData?.options) ? chainData.options[0] : null;
-        if (!chain) continue;
+        if (!chain) return;
         const expirationDate = isoDateOnly(new Date(expTs * 1000));
         const calls = (chain.calls || []).map((c) => normalizeOptionContract(c, symbol, 'CALL', expirationDate)).filter(Boolean);
         const puts = (chain.puts || []).map((p) => normalizeOptionContract(p, symbol, 'PUT', expirationDate)).filter(Boolean);
@@ -6537,6 +6600,9 @@ app.get('/api/options/:symbol/chain', async (req, res) => {
           }
         }
       } catch (_) {}
+    };
+    for (let index = 0; index < pendingDates.length; index += 4) {
+      await Promise.all(pendingDates.slice(index, index + 4).map(loadExpiry));
     }
 
     const sorted = allContracts
@@ -6575,7 +6641,7 @@ app.get("/api/news/:symbol", async (req, res) => {
     const earningsDate = req.query.earningsDate || null;
     const maxItems = isTodayOrYesterdayOrTomorrowEpoch(earningsDate) ? 10 : 5;
     const news = await fetchGoogleTickerNews(ticker, companyName, { maxItems });
-    res.json({ symbol: ticker, news });
+    res.json({ symbol: ticker, news, newsWeights: summarizeNewsWeights(news) });
   } catch (error) {
     res.status(500).json({ error: error.message || "Unable to fetch news." });
   }
@@ -6690,7 +6756,27 @@ app.get('/', async (_req, res) => {
 });
 
 const PORT = process.env.PORT || 4000;
-app.listen(PORT, () => {
+if (process.env.OPTIONS_REFRESH_JOB === '1') {
+  try {
+    if (!await cosmos.initCosmos()) throw new Error('The options job requires Cosmos DB');
+    await loadActiveOptionsTodayFromDisk();
+    await refreshActiveOptionsToday({ persistToCosmos: true });
+    await refreshActiveOptions({ persistToCosmos: true });
+    console.log(`[Options] Saved ${activeOptionsTodayCache.items.length} daily rows and ${activeOptionsCache.items.length} active contracts to Cosmos DB`);
+  } catch (error) {
+    console.error('[Options] Scheduled job failed:', error.message || error);
+    process.exitCode = 1;
+  }
+} else if (process.env.EARNINGS_REFRESH_JOB === '1') {
+  try {
+    if (!await cosmos.initCosmos()) throw new Error('The earnings job requires Cosmos DB');
+    await loadEarningsCachesFromDisk();
+    await refreshWeeklyEarningsCalendar('azure-job', { persistToCosmos: true });
+  } catch (error) {
+    console.error('[EarningsSync] Scheduled job failed:', error.message || error);
+    process.exitCode = 1;
+  }
+} else app.listen(PORT, () => {
   console.log(`Stock tracker API listening on http://localhost:${PORT}`);
   if (process.env.MARKET_SCAN_SCHEDULE_ENABLED === '1') {
     let lastAttempt = '';

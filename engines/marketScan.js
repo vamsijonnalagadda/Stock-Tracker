@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import YahooFinance from 'yahoo-finance2';
-import { analyzeTechnicalPatterns } from './technicalPatternEngine.js';
+import { analyzeTechnicalPatterns, PATTERN_FORMATION_SESSIONS } from './technicalPatternEngine.js';
 import { fetchDailyBars, fiveYearsAgo, relativeStrength20 } from './technicalMarketData.js';
 import { createMarketScanStorage, MarketScanSafetyError } from './marketScanStorage.js';
 import { emailMarketScan } from './marketScanReport.js';
@@ -31,7 +31,8 @@ export async function fetchUniverse() {
     const cells = $(row).find('td');
     const symbol = symbolKey(cells.eq(0).text());
     const name = cells.eq(1).text().trim();
-    if (/^[A-Z0-9][A-Z0-9-]{0,11}$/.test(symbol) && name) sp.push({ symbol, name });
+    const sector = cells.eq(2).text().trim() || null;
+    if (/^[A-Z0-9][A-Z0-9-]{0,11}$/.test(symbol) && name) sp.push({ symbol, name, sector });
   });
   const holdings = await qqqResponse.json();
   const qqq = (holdings.holdings || [])
@@ -56,6 +57,30 @@ export async function fetchUniverse() {
     qqqAsOf: holdings.effectiveDate,
     note: 'Nasdaq-100 membership is approximated using Invesco QQQ holdings; duplicate normalized tickers are included once.'
   };
+}
+
+const yahooSectorNames = {
+  Technology: 'Information Technology',
+  Healthcare: 'Health Care',
+  'Financial Services': 'Financials',
+  'Consumer Cyclical': 'Consumer Discretionary',
+  'Consumer Defensive': 'Consumer Staples',
+  'Basic Materials': 'Materials',
+  'Communication Services': 'Communication Services',
+  Energy: 'Energy',
+  Industrials: 'Industrials',
+  'Real Estate': 'Real Estate',
+  Utilities: 'Utilities'
+};
+
+async function candidateSector(client, item) {
+  if (item.sector) return item.sector;
+  try {
+    const profile = await client.quoteSummary(item.symbol, { modules: ['assetProfile'] });
+    return yahooSectorNames[profile.assetProfile?.sector] || null;
+  } catch {
+    return null;
+  }
 }
 
 function earlier(date, days) {
@@ -134,7 +159,7 @@ async function rankCandidates(client, results) {
 
 // Store one compact row per qualifying pattern to keep the report small in Cosmos.
 const catalogFields = ['symbol', 'pattern', 'timeframe', 'direction', 'status', 'startDate', 'endDate',
-  'confirmationDate', 'trigger', 'invalidation', 'score', 'reason', 'levelContext'];
+  'confirmationDate', 'trigger', 'invalidation', 'score', 'reason', 'levelContext', 'sector'];
 
 export function expandMarketScanCatalog(catalog) {
   return catalog.map(([values, rankScore]) => ({
@@ -170,6 +195,7 @@ export async function runMarketScan({
     if (sessionDate) {
       const previous = await store.read('market-scan-latest');
       if (previous?.asOf === sessionDate && previous.engineVersion === benchmark.analysis.engineVersion && Array.isArray(previous.catalog)
+          && previous.catalog.every(([values]) => values.length === catalogFields.length)
           && JSON.stringify(previous.confirmationSessions) === JSON.stringify(confirmationSessions)) {
         return { skipped: true, reason: `A report already exists for ${sessionDate}` };
       }
@@ -188,7 +214,8 @@ export async function runMarketScan({
         } else {
           const pattern = analysis.patterns[0];
           if (pattern) {
-            const details = { symbol: item.symbol, name: item.name, trends: analysis.trends,
+            const sector = await candidateSector(client, item);
+            const details = { symbol: item.symbol, name: item.name, sector, trends: analysis.trends,
               averageDollarVolume20: bars.slice(-20).reduce((sum, bar) => sum + bar.close * bar.volume, 0) / 20,
               relativeStrength20: relativeStrength20(bars, benchmark.bars), skippedBars };
             const setups = analysis.patterns.map((entry) => ({ ...details, ...entry }));
@@ -214,6 +241,7 @@ export async function runMarketScan({
       engineVersion: benchmark.analysis.engineVersion,
       asOf,
       confirmationSessions,
+      formationWindowSessions: PATTERN_FORMATION_SESSIONS,
       universe: { count: universe.items.length, spCount: universe.spCount, qqqCount: universe.qqqCount,
         qqqAsOf: universe.qqqAsOf, note: universe.note },
       coverage: { processed, failed: failures.length, failures },

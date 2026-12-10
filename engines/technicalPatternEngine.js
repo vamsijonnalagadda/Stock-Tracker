@@ -1,4 +1,5 @@
-const ENGINE_VERSION = '4';
+const ENGINE_VERSION = '6';
+export const PATTERN_FORMATION_SESSIONS = 10;
 
 function average(values) {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -47,6 +48,19 @@ function pivots(bars, kind, radius = 3) {
     if (extreme) result.push(i);
   }
   return result;
+}
+
+export function recentPriceLevels(bars) {
+  const recent = bars.slice(-252);
+  return ['low', 'high'].flatMap((field) => {
+    const support = field === 'low';
+    return pivots(recent, field).flatMap((index) => {
+      const bar = recent[index];
+      const price = bar[field];
+      const breached = recent.slice(index + 1).some((later) => support ? later.close < price : later.close > price);
+      return breached ? [] : [{ type: support ? 'support' : 'resistance', price: rounded(price), date: bar.date }];
+    });
+  });
 }
 
 function rsi14(bars) {
@@ -273,7 +287,7 @@ function headAndShoulders(bars, indicators, kind) {
   return candidates;
 }
 
-function findPatterns(bars, timeframe, recentSessions) {
+function findPatterns(bars, timeframe) {
   const indicators = indicatorSummary(bars);
   const patterns = [
     ...doublePatterns(bars, indicators, 'high'),
@@ -281,10 +295,17 @@ function findPatterns(bars, timeframe, recentSessions) {
     ...cupAndHandle(bars, indicators),
     ...headAndShoulders(bars, indicators, 'high'),
     ...headAndShoulders(bars, indicators, 'low')
-  ].map((pattern) => ({ ...pattern, timeframe }))
-    .filter((pattern) => !pattern.confirmationDate || recentSessions.has(pattern.confirmationDate));
-  return patterns.sort((a, b) => b.score - a.score || b.endDate.localeCompare(a.endDate))
-    .filter((pattern, index, all) => all.findIndex((other) => other.pattern === pattern.pattern) === index);
+  ].map((pattern) => ({ ...pattern, timeframe }));
+  return patterns;
+}
+
+function holdsPatternLevels(pattern, bars) {
+  const direction = pattern.direction === 'bullish' ? 1 : -1;
+  const afterFormation = bars.filter((bar) => bar.date > pattern.endDate);
+  if (afterFormation.some((bar) => direction * (bar.close - pattern.invalidation) < 0)) return false;
+  const latestClose = bars.at(-1).close;
+  return pattern.confirmationDate ? direction * (latestClose - pattern.trigger) > 0
+    : Math.abs(latestClose - pattern.trigger) / pattern.trigger <= 0.1;
 }
 
 function weekStart(date) {
@@ -336,14 +357,35 @@ function postConfirmationLevel(pattern, bars) {
   const sinceConfirmation = bars.filter((bar) => bar.date >= pattern.confirmationDate);
   const latest = sinceConfirmation.at(-1);
   if (!latest) return null;
+  const secondBreak = (point) => {
+    let testedOn = null;
+    for (const bar of sinceConfirmation) {
+      if (direction * (bar.close - pattern.trigger) <= 0) return null;
+      if (direction * (bar.close - point.price) > 0) {
+        if (!testedOn) return null;
+        const side = bullish ? 'above' : 'below';
+        const type = bullish ? 'resistance' : 'support';
+        return {
+          testedOn, confirmedOn: bar.date, close: rounded(bar.close),
+          reason: `Price first closed ${side} the $${pattern.trigger.toFixed(2)} pattern trigger on ${pattern.confirmationDate}. It tested $${point.price.toFixed(2)} ${type} on ${testedOn} and closed back on the approach side. On ${bar.date}, it closed ${side} that level at $${bar.close.toFixed(2)}.`
+        };
+      }
+      if (!testedOn && direction * (bar[field] - point.price) >= 0
+          && direction * (bar.close - point.price) < 0) testedOn = bar.date;
+    }
+    return null;
+  };
   const closestReached = (candidates) => candidates
     .map((point) => {
       const touch = sinceConfirmation.find((bar) => direction * (bar[field] - point.price) >= 0);
       const near = Math.abs(latest.close / point.price - 1) <= 0.01;
-      return touch || near ? { point, touch } : null;
+      return touch || near ? { point, touch, doubleBreak: secondBreak(point) } : null;
     }).filter(Boolean)
-    .sort((a, b) => Math.abs(a.point.price - latest.close) - Math.abs(b.point.price - latest.close))[0];
-  const match = closestReached(structural) || closestReached(repeated);
+    .sort((a, b) => Number(Boolean(b.doubleBreak)) - Number(Boolean(a.doubleBreak))
+      || Math.abs(a.point.price - latest.close) - Math.abs(b.point.price - latest.close))[0];
+  const structuralMatch = closestReached(structural);
+  const repeatedMatch = structuralMatch?.doubleBreak ? null : closestReached(repeated);
+  const match = repeatedMatch?.doubleBreak ? repeatedMatch : structuralMatch || repeatedMatch;
   if (!match) return null;
   const { point, touch } = match;
   return {
@@ -354,7 +396,8 @@ function postConfirmationLevel(pattern, bars) {
     close: rounded(latest.close),
     closeDate: latest.date,
     closeSide: latest.close > point.price ? 'above' : latest.close < point.price ? 'below' : 'at',
-    source: point.label || 'Repeated swing'
+    source: point.label || 'Repeated swing',
+    ...(match.doubleBreak ? { doubleBreak: match.doubleBreak } : {})
   };
 }
 
@@ -366,10 +409,21 @@ export function analyzeTechnicalPatterns(input, now = new Date(), { sessionDates
   const indicators = indicatorSummary(bars);
   const weekly = weeklyBars(bars, now);
   const recentSessions = new Set((sessionDates ?? bars.map((bar) => bar.date)).slice(-4));
-  const patterns = [...findPatterns(bars, 'daily', recentSessions),
-    ...(weekly.length >= 50 ? findPatterns(weekly, 'weekly', recentSessions) : [])]
-    .sort((a, b) => b.score - a.score || b.endDate.localeCompare(a.endDate))
+  const earliestFormationDate = bars.at(-PATTERN_FORMATION_SESSIONS).date;
+  const candidates = [...findPatterns(bars, 'daily'),
+    ...(weekly.length >= 50 ? findPatterns(weekly, 'weekly') : [])];
+  const patterns = candidates
+    .filter((pattern) => pattern.endDate >= earliestFormationDate
+      && (!pattern.confirmationDate || recentSessions.has(pattern.confirmationDate))
+      && holdsPatternLevels(pattern, bars))
+    .sort((a, b) => b.endDate.localeCompare(a.endDate)
+      || Number(Boolean(b.confirmationDate)) - Number(Boolean(a.confirmationDate)) || b.score - a.score)
+    .slice(0, 1)
     .map((pattern) => ({ ...pattern, levelContext: postConfirmationLevel(pattern, bars) }));
+  const expired = patterns.length || !recentSessions.size ? null : candidates
+    .filter((pattern) => pattern.confirmationDate && pattern.confirmationDate >= earliestFormationDate
+      && holdsPatternLevels(pattern, bars))
+    .sort((a, b) => b.confirmationDate.localeCompare(a.confirmationDate) || b.score - a.score)[0];
   return {
     engineVersion: ENGINE_VERSION,
     status: 'ok',
@@ -377,6 +431,15 @@ export function analyzeTechnicalPatterns(input, now = new Date(), { sessionDates
     barCount: bars.length,
     indicators,
     trends: { month: priceTrend(bars, 1), year: priceTrend(bars, 12) },
-    patterns
+    patterns,
+    ...(expired ? { expiredConfirmation: {
+      pattern: expired.pattern,
+      direction: expired.direction,
+      endDate: expired.endDate,
+      confirmationDate: expired.confirmationDate,
+      trigger: expired.trigger,
+      formationExpired: expired.endDate < earliestFormationDate,
+      confirmationExpired: !recentSessions.has(expired.confirmationDate)
+    } } : {})
   };
 }

@@ -5,7 +5,7 @@ import { expandMarketScanCatalog, fetchUniverse, runMarketScan } from '../engine
 test('universe includes both indexes and deduplicates normalized tickers', async () => {
   const sp = [
     ...Array.from({ length: 400 }, (_, i) => [`S${i}`, `Company ${i}`]),
-    ['AAPL', 'Apple Inc.'], ['BRK.B', 'Berkshire Hathaway'], ['GOOG', 'Alphabet']
+    ['AAPL', 'Apple Inc.', 'Information Technology'], ['BRK.B', 'Berkshire Hathaway'], ['GOOG', 'Alphabet']
   ];
   const qqq = [
     ...Array.from({ length: 90 }, (_, i) => ({ ticker: `Q${i}`, issuerName: `Issuer ${i}` })),
@@ -15,14 +15,15 @@ test('universe includes both indexes and deduplicates normalized tickers', async
   ].map((item) => ({ ...item, securityTypeCode: 'COM', currency: 'USD' }));
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url) => url.includes('wikipedia.org')
-    ? new Response(`<table id="constituents"><tbody>${sp.map(([symbol, name]) =>
-      `<tr><td>${symbol}</td><td>${name}</td></tr>`).join('')}</tbody></table>`)
+    ? new Response(`<table id="constituents"><tbody>${sp.map(([symbol, name, sector = '']) =>
+      `<tr><td>${symbol}</td><td>${name}</td><td>${sector}</td></tr>`).join('')}</tbody></table>`)
     : Response.json({ holdings: qqq, effectiveDate: new Date().toISOString().slice(0, 10) });
   try {
     const universe = await fetchUniverse();
     assert.equal(universe.items.length, 494);
     assert.equal(universe.items.filter((item) => item.symbol === 'AAPL').length, 1);
     assert.equal(universe.items.find((item) => item.symbol === 'AAPL').name, 'Apple Inc.');
+    assert.equal(universe.items.find((item) => item.symbol === 'AAPL').sector, 'Information Technology');
     assert.equal(universe.items.filter((item) => item.symbol === 'BRK-B').length, 1);
     assert.ok(universe.items.some((item) => item.symbol === 'GOOG'));
     assert.ok(universe.items.some((item) => item.symbol === 'GOOGL'));
@@ -33,7 +34,7 @@ test('universe includes both indexes and deduplicates normalized tickers', async
 
 function quotes() {
   const end = Date.parse('2026-01-06T14:30:00Z');
-  const points = [[0, 85], [180, 120], [195, 100], [210, 119], [239, 109]];
+  const points = [[0, 85], [180, 120], [195, 100], [230, 119], [239, 109]];
   return Array.from({ length: 240 }, (_, index) => {
     let section = 1;
     while (section < points.length - 1 && index > points[section][0]) section++;
@@ -60,6 +61,9 @@ test('scan excludes stale symbols, caps output at ten, and persists the report',
       if (symbol === 'S1') for (const quote of all) quote.volume = 1_000_000;
       return { quotes: symbol === 'S11' ? all.slice(0, -1) : all };
     },
+    async quoteSummary() {
+      return { assetProfile: { sector: 'Technology' } };
+    },
     async quote(symbols) {
       return symbols.filter((symbol) => symbol !== 'S2').map((symbol) => ({
         symbol, currency: 'USD', marketCap: symbol === 'S1' ? 200_000_000_000 : 1_000_000_000
@@ -79,6 +83,7 @@ test('scan excludes stale symbols, caps output at ten, and persists the report',
   const catalog = expandMarketScanCatalog(report.catalog);
   assert.ok(catalog.length > report.items.length);
   assert.ok(catalog.some((item) => item.symbol === 'S10'));
+  assert.equal(catalog.find((item) => item.symbol === 'S10').sector, 'Information Technology');
   assert.equal(catalog.find((item) => item.symbol === 'S1').rankScore, report.items[0].ranking.score);
   assert.equal(report.coverage.failures[0].symbol, 'S11');
   assert.equal(report.items[0].symbol, 'S1');

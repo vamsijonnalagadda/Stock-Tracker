@@ -19,6 +19,7 @@ export async function renderMarketScanPdf(report) {
     + `${item.confirmationDate && item.direction === 'bullish' ? '<br><strong>Breakout</strong>' : ''}`
     + `${item.confirmationDate && item.direction === 'bearish' ? '<br><strong>Breakdown</strong>' : ''}</td>`
     + `<td>${escapeHtml(item.reason)}<br>Trigger: ${escapeHtml(item.trigger)}; invalidation: ${escapeHtml(item.invalidation)}`
+    + (item.levelContext?.doubleBreak ? `<br><strong>Double break</strong> · ${escapeHtml(item.levelContext.doubleBreak.reason)}` : '')
     + `<br>RSI: ${escapeHtml(item.indicators?.rsi14 ?? 'N/A')}; SMA50: ${escapeHtml(item.indicators?.sma50 ?? 'N/A')}; `
     + `SMA200: ${escapeHtml(item.indicators?.sma200 ?? 'N/A')}; 20-day vs SPY: ${escapeHtml(item.relativeStrength20 ?? 'N/A')}`
     + `<br>1-month price trend: ${escapeHtml(trend(item.trends?.month))}; 1-year price trend: ${escapeHtml(trend(item.trends?.year))}`

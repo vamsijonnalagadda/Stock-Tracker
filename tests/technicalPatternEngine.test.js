@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeTechnicalPatterns } from '../engines/technicalPatternEngine.js';
+import { analyzeTechnicalPatterns, recentPriceLevels } from '../engines/technicalPatternEngine.js';
 
 function makeBars(points, length = 240) {
   const start = Date.UTC(2025, 0, 1);
@@ -21,8 +21,18 @@ function makeBars(points, length = 240) {
   });
 }
 
+test('recent price levels preserve the swing date and omit levels breached by a later close', () => {
+  const bars = makeBars([[0, 100], [5, 90], [12, 110], [19, 100]], 20);
+  const support = { type: 'support', date: bars[5].date, price: 89.5 };
+  const resistance = { type: 'resistance', date: bars[12].date, price: 110.5 };
+  assert.deepEqual(recentPriceLevels(bars), [support, resistance]);
+  const last = bars.at(-1);
+  bars[19] = { ...last, low: 89, close: 89 };
+  assert.deepEqual(recentPriceLevels(bars), [resistance]);
+});
+
 test('double top remains waiting until the neckline breaks', () => {
-  const bars = makeBars([[0, 85], [180, 120], [195, 100], [210, 119], [239, 109]]);
+  const bars = makeBars([[0, 85], [180, 120], [195, 100], [230, 119], [239, 109]]);
   const before = analyzeTechnicalPatterns(bars);
   const waiting = before.patterns.find((pattern) => pattern.pattern === 'Double top');
   assert.equal(waiting?.status, 'waiting');
@@ -34,8 +44,14 @@ test('double top remains waiting until the neckline breaks', () => {
   assert.equal(confirmed.confirmationDate, bars[239].date);
 });
 
+test('a waiting setup expires when its formation falls outside the latest ten sessions', () => {
+  const bars = makeBars([[0, 85], [180, 120], [195, 100], [230, 119], [240, 108]], 241);
+  assert.equal(analyzeTechnicalPatterns(bars.slice(0, 240)).patterns[0]?.endDate, bars[230].date);
+  assert.equal(analyzeTechnicalPatterns(bars).patterns.some((item) => item.endDate === bars[230].date), false);
+});
+
 test('double bottom confirms only on a close above its neckline', () => {
-  const bars = makeBars([[0, 120], [180, 80], [195, 100], [210, 81], [239, 94]]);
+  const bars = makeBars([[0, 120], [180, 80], [195, 100], [230, 81], [239, 94]]);
   const waiting = analyzeTechnicalPatterns(bars).patterns.find((pattern) => pattern.pattern === 'Double bottom');
   assert.equal(waiting?.status, 'waiting');
   bars[239] = { ...bars[239], open: 102, high: 103, low: 101, close: 102 };
@@ -45,7 +61,7 @@ test('double bottom confirms only on a close above its neckline', () => {
 
 test('only confirmations within the four supplied market sessions are shown, while waiting setups remain', () => {
   const makeConfirmed = (index) => {
-    const bars = makeBars([[0, 85], [180, 120], [195, 100], [210, 119], [239, 109]]);
+    const bars = makeBars([[0, 85], [180, 120], [195, 100], [230, 119], [239, 109]]);
     for (let i = index; i < bars.length; i++) {
       bars[i] = { ...bars[i], open: 98, high: 99, low: 97, close: 98 };
     }
@@ -57,13 +73,18 @@ test('only confirmations within the four supplied market sessions are shown, whi
   assert.equal(allowed.patterns.find((pattern) => pattern.pattern === 'Double top')?.confirmationDate, recent[236].date);
   const old = analyzeTechnicalPatterns(makeConfirmed(235), new Date(), { sessionDates });
   assert.equal(old.patterns.some((pattern) => pattern.pattern === 'Double top'), false);
+  assert.equal(old.expiredConfirmation?.confirmationExpired, true);
+  const olderFormation = [...recent, { ...recent.at(-1), date: '2026-12-31' }];
+  const agedOut = analyzeTechnicalPatterns(olderFormation);
+  assert.equal(agedOut.patterns.length, 0);
+  assert.equal(agedOut.expiredConfirmation?.formationExpired, true);
   const missingMarketSession = analyzeTechnicalPatterns(recent, new Date(), {
     sessionDates: [recent[235].date, ...sessionDates.slice(1)]
   });
   assert.equal(missingMarketSession.patterns.some((pattern) => pattern.pattern === 'Double top'), false);
   const withoutCalendar = analyzeTechnicalPatterns(recent, new Date(), { sessionDates: [] });
   assert.equal(withoutCalendar.patterns.some((pattern) => pattern.confirmationDate), false);
-  const waitingBars = makeBars([[0, 85], [180, 120], [195, 100], [210, 119], [239, 109]]);
+  const waitingBars = makeBars([[0, 85], [180, 120], [195, 100], [230, 119], [239, 109]]);
   const waiting = analyzeTechnicalPatterns(waitingBars, new Date(), { sessionDates: [] });
   assert.equal(waiting.patterns.find((pattern) => pattern.pattern === 'Double top')?.status, 'waiting');
 });
@@ -78,12 +99,12 @@ test('cup and handle detects pullback before confirmation', () => {
 });
 
 test('detects a multi-year daily cup even with many intervening pivots', () => {
-  const bars = makeBars([[0, 80], [30, 100], [500, 70], [580, 70.1], [1080, 99], [1095, 92], [1119, 96]], 1120);
+  const bars = makeBars([[0, 80], [30, 100], [500, 70], [580, 70.1], [1080, 99], [1112, 92], [1114, 96]], 1115);
   for (let i = 61; i < 1050; i++) {
     const noise = 0.7 * Math.sin(i * 2 * Math.PI / 25);
     for (const field of ['open', 'high', 'low', 'close']) bars[i][field] += noise;
   }
-  const result = analyzeTechnicalPatterns(bars, new Date('2029-01-01T22:00:00Z'));
+  const result = analyzeTechnicalPatterns(bars, new Date(bars.at(-1).date + 'T22:00:00Z'));
   const cup = result.patterns.find((pattern) => pattern.pattern === 'Cup and handle' && pattern.timeframe === 'daily');
   assert.equal(cup?.startDate, bars[30].date);
   assert.equal(cup?.status, 'waiting');
@@ -107,7 +128,7 @@ test('reports calendar-month and calendar-year price trends with missing-data sa
 });
 
 test('head and shoulders requires a neckline breakdown', () => {
-  const bars = makeBars([[0, 85], [165, 110], [180, 95], [195, 120], [210, 95], [220, 111], [239, 103]]);
+  const bars = makeBars([[0, 85], [165, 110], [180, 95], [195, 120], [210, 95], [231, 111], [239, 103]]);
   const waiting = analyzeTechnicalPatterns(bars).patterns.find((pattern) => pattern.pattern === 'Head and shoulders');
   assert.equal(waiting?.status, 'waiting');
   bars[239] = { ...bars[239], open: 94, high: 95, low: 93, close: 94 };
@@ -119,7 +140,7 @@ test('head and shoulders requires a neckline breakdown', () => {
 });
 
 test('a nominal head is rejected when another bar exceeds it between the shoulders', () => {
-  const bars = makeBars([[0, 85], [165, 110], [180, 95], [195, 120], [210, 95], [220, 111], [239, 103]]);
+  const bars = makeBars([[0, 85], [165, 110], [180, 95], [195, 120], [210, 95], [231, 111], [239, 103]]);
   bars[198] = { ...bars[198], high: 125 };
   const patterns = analyzeTechnicalPatterns(bars).patterns;
   assert.ok(patterns.every((pattern) => pattern.pattern !== 'Head and shoulders'
@@ -127,7 +148,7 @@ test('a nominal head is rejected when another bar exceeds it between the shoulde
 });
 
 test('a breakdown flags a prior support swing and a close back above it', () => {
-  const bars = makeBars([[0, 85], [165, 110], [180, 99], [195, 120], [210, 94], [220, 111], [239, 103]]);
+  const bars = makeBars([[0, 85], [165, 110], [180, 99], [195, 120], [210, 94], [231, 111], [239, 103]]);
   bars[239] = { ...bars[239], open: 94, high: 97, low: 92, close: 95 };
   const pattern = analyzeTechnicalPatterns(bars).patterns.find((item) => item.pattern === 'Head and shoulders');
   assert.equal(pattern.levelContext.type, 'support');
@@ -135,6 +156,7 @@ test('a breakdown flags a prior support swing and a close back above it', () => 
   assert.equal(pattern.levelContext.levelDate, bars[210].date);
   assert.equal(pattern.levelContext.touchedOn, bars[239].date);
   assert.equal(pattern.levelContext.closeSide, 'above');
+  assert.equal(pattern.levelContext.doubleBreak, undefined);
 
   const inverse = bars.map((bar) => ({ ...bar, open: 200 - bar.open, close: 200 - bar.close,
     high: 200 - bar.low, low: 200 - bar.high }));
@@ -142,10 +164,24 @@ test('a breakdown flags a prior support swing and a close back above it', () => 
   assert.equal(breakout.levelContext.type, 'resistance');
   assert.equal(breakout.levelContext.price, 106.5);
   assert.equal(breakout.levelContext.closeSide, 'below');
+
+  const followThrough = { date: '2025-08-29', open: 95, high: 96, low: 90, close: 91, volume: 1000 };
+  const breakdown = analyzeTechnicalPatterns([...bars, followThrough]).patterns.find((item) => item.pattern === 'Head and shoulders');
+  assert.equal(breakdown.levelContext.doubleBreak.testedOn, bars[239].date);
+  assert.equal(breakdown.levelContext.doubleBreak.confirmedOn, followThrough.date);
+  assert.match(breakdown.levelContext.doubleBreak.reason, /tested \$93.50 support.*closed below that level at \$91.00/);
+
+  const bullishFollowThrough = { ...followThrough, open: 105, high: 110, low: 104, close: 109 };
+  const bullish = analyzeTechnicalPatterns([...inverse, bullishFollowThrough]).patterns.find((item) => item.pattern === 'Inverse head and shoulders');
+  assert.match(bullish.levelContext.doubleBreak.reason, /tested \$106.50 resistance.*closed above that level at \$109.00/);
+
+  const directBreak = bars.map((bar, index) => index === 239 ? { ...bar, close: 93 } : bar);
+  const direct = analyzeTechnicalPatterns([...directBreak, followThrough]).patterns.find((item) => item.pattern === 'Head and shoulders');
+  assert.equal(direct.levelContext.doubleBreak, undefined);
 });
 
 test('a breached invalidation level prevents a later confirmation', () => {
-  const bars = makeBars([[0, 85], [180, 120], [195, 100], [210, 119], [239, 109]]);
+  const bars = makeBars([[0, 85], [180, 120], [195, 100], [230, 119], [239, 109]]);
   bars[230] = { ...bars[230], open: 125, high: 126, low: 124, close: 125 };
   bars[239] = { ...bars[239], open: 98, high: 99, low: 97, close: 98 };
   const result = analyzeTechnicalPatterns(bars);
